@@ -1,0 +1,353 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\citation{moody1998performance}
+\citation{moody2001learning}
+\citation{zhang2020deep}
+\citation{cont2001empirical}
+\citation{osband2016deep}
+\citation{lee2019sunrise}
+\citation{kuncheva2003measures}
+\citation{breiman2001random}
+\citation{dietterich2000ensemble}
+\citation{hamilton1989new}
+\citation{fischer2018deep}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Introduction}{1}{section.1}\protected@file@percent }
+\citation{bellemare2017distributional}
+\citation{dabney2018implicit}
+\citation{sutton1999between}
+\citation{dayan1993feudal}
+\citation{dietterich2000hierarchical}
+\citation{jacobs1991adaptive}
+\citation{jordan1994hierarchical}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Two-stage training pipeline underlying DAHERL. Stage~1 (left) trains the six heterogeneous RL experts and the multi-horizon regime-forecasting TCN independently and to convergence; Stage~2 (right) freezes these components and trains only the hierarchical IQN allocator on top of them. Decoupling the stages avoids the moving-target problem that joint optimization of experts and allocator would otherwise introduce.}}{2}{figure.caption.1}\protected@file@percent }
+\providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
+\newlabel{fig:train_pipeline}{{1}{2}{Two-stage training pipeline underlying DAHERL. Stage~1 (left) trains the six heterogeneous RL experts and the multi-horizon regime-forecasting TCN independently and to convergence; Stage~2 (right) freezes these components and trains only the hierarchical IQN allocator on top of them. Decoupling the stages avoids the moving-target problem that joint optimization of experts and allocator would otherwise introduce}{figure.caption.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Overall DAHERL system architecture. A heterogeneous pool of six RL experts is combined with multi-horizon market-regime forecasts through a hierarchical IQN allocator, which dynamically routes control to the expert best suited to the currently forecast market condition, yielding adaptive trading decisions under evolving dynamics.}}{3}{figure.caption.2}\protected@file@percent }
+\newlabel{fig:framework}{{2}{3}{Overall DAHERL system architecture. A heterogeneous pool of six RL experts is combined with multi-horizon market-regime forecasts through a hierarchical IQN allocator, which dynamically routes control to the expert best suited to the currently forecast market condition, yielding adaptive trading decisions under evolving dynamics}{figure.caption.2}{}}
+\citation{moody2001learning}
+\citation{watkins1992qlearning}
+\citation{sutton2000policy}
+\citation{silver2014deterministic}
+\citation{lillicrap2015continuous}
+\citation{schulman2015trust}
+\citation{schulman2017ppo}
+\citation{haarnoja2018soft}
+\citation{wang2016dueling}
+\citation{mnih2015human}
+\citation{mnih2016asynchronous}
+\citation{hessel2018rainbow}
+\citation{moody2001learning}
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Overview of the principal methodological and experimental contributions of DAHERL, spanning the diversity-aware training scheme, the heterogeneous expert pool, the regime-aware allocator, and the empirical validation protocol.}}{4}{table.caption.3}\protected@file@percent }
+\newlabel{tab:main_contrib}{{1}{4}{Overview of the principal methodological and experimental contributions of DAHERL, spanning the diversity-aware training scheme, the heterogeneous expert pool, the regime-aware allocator, and the empirical validation protocol}{table.caption.3}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {2}Related Work}{4}{section.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.1}Single-Policy RL and the Non-Stationarity Challenge}{4}{subsection.2.1}\protected@file@percent }
+\citation{hamilton1989new}
+\citation{hochreiter1997long}
+\citation{fischer2018deep}
+\citation{cont2001empirical}
+\citation{osband2016deep}
+\citation{lee2019sunrise}
+\citation{breiman2001random}
+\citation{dietterich2000ensemble}
+\citation{kuncheva2003measures}
+\citation{zhang2021multi}
+\citation{sutton1999between}
+\citation{dayan1993feudal}
+\citation{dietterich2000hierarchical}
+\citation{bacon2017option}
+\citation{vezhnevets2017feudal}
+\citation{jacobs1991adaptive}
+\citation{jordan1994hierarchical}
+\citation{shazeer2017outrageously}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.2}Regime-Switching and Contextual Adaptation}{5}{subsection.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.3}Ensemble Methods and the Diversity Collapse}{5}{subsection.2.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.4}Hierarchical Reinforcement Learning and Mixture-of-Experts Architectures}{5}{subsection.2.4}\protected@file@percent }
+\newlabel{sec:related_hrl}{{2.4}{5}{Hierarchical Reinforcement Learning and Mixture-of-Experts Architectures}{subsection.2.4}{}}
+\citation{lowe2017multi}
+\citation{rashid2018qmix}
+\citation{bellemare2017distributional}
+\citation{dabney2018distributional}
+\citation{dabney2018implicit}
+\citation{rockafellar2000optimization}
+\citation{chow2014algorithms}
+\citation{hochreiter1997long}
+\citation{oord2016wavenet}
+\citation{bai2018empirical}
+\citation{lea2017temporal}
+\citation{deng2016deep}
+\citation{jiang2017deep}
+\citation{liu2020finrl}
+\citation{xiong2018practical}
+\citation{yang2020deep}
+\citation{ye2020reinforcement}
+\citation{theate2021application}
+\citation{zhang2020trading}
+\citation{buehler2019deep}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.5}Multi-Agent Reinforcement Learning}{6}{subsection.2.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.6}Distributional and Risk-Sensitive Reinforcement Learning}{6}{subsection.2.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.7}Temporal Convolutional Architectures for Financial Modeling}{6}{subsection.2.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.8}Reinforcement Learning for Algorithmic Trading and Portfolio Management}{6}{subsection.2.8}\protected@file@percent }
+\citation{markowitz1952portfolio}
+\citation{sharpe1966mutual}
+\citation{sortino1994performance}
+\citation{cont2001empirical}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.9}Synthesis and Positioning of DAHERL}{7}{subsection.2.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}Methodology}{7}{section.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Problem Formulation}{7}{subsection.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Overall Architecture}{7}{subsection.3.2}\protected@file@percent }
+\citation{kuncheva2003measures}
+\citation{bai2018empirical}
+\citation{lea2017temporal}
+\citation{jacobs1991adaptive}
+\citation{shazeer2017outrageously}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Expert Pool and Reward Definitions}{8}{subsection.3.3}\protected@file@percent }
+\newlabel{sec:expert_pool}{{3.3}{8}{Expert Pool and Reward Definitions}{subsection.3.3}{}}
+\citation{sharpe1966mutual}
+\citation{sortino1994performance}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Schematic of the heterogeneous expert pool. Each of the six RL experts (PPO, SAC, DDQN, TQC, TD3, PPG) receives a distinct feature subset and optimizes a distinct reward function via a distinct algorithm, yielding complementary trading behaviors whose resulting actions and step returns are subsequently aggregated by the diversity-regularized allocator.}}{9}{figure.caption.4}\protected@file@percent }
+\newlabel{fig:expert_arch}{{3}{9}{Schematic of the heterogeneous expert pool. Each of the six RL experts (PPO, SAC, DDQN, TQC, TD3, PPG) receives a distinct feature subset and optimizes a distinct reward function via a distinct algorithm, yielding complementary trading behaviors whose resulting actions and step returns are subsequently aggregated by the diversity-regularized allocator}{figure.caption.4}{}}
+\newlabel{eq:step_return}{{2}{9}{Expert Pool and Reward Definitions}{equation.2}{}}
+\@writefile{toc}{\contentsline {paragraph}{Expert 1 (PPO):}{9}{section*.5}\protected@file@percent }
+\newlabel{eq:R1}{{3}{9}{Expert 1 (PPO):}{equation.3}{}}
+\@writefile{toc}{\contentsline {paragraph}{Expert 2 (SAC):}{9}{section*.6}\protected@file@percent }
+\newlabel{eq:R2}{{4}{9}{Expert 2 (SAC):}{equation.4}{}}
+\citation{schulman2017ppo}
+\citation{schulman2015trust}
+\citation{haarnoja2018soft}
+\citation{wang2016dueling}
+\citation{vanhasselt2016deep}
+\citation{kuznetsov2020controlling}
+\citation{dabney2018distributional}
+\citation{fujimoto2018addressing}
+\citation{cobbe2021phasic}
+\@writefile{toc}{\contentsline {paragraph}{Expert 3 (DDQN):}{10}{section*.7}\protected@file@percent }
+\newlabel{eq:R3}{{5}{10}{Expert 3 (DDQN):}{equation.5}{}}
+\@writefile{toc}{\contentsline {paragraph}{Expert 4 (TQC):}{10}{section*.8}\protected@file@percent }
+\newlabel{eq:R4}{{6}{10}{Expert 4 (TQC):}{equation.6}{}}
+\@writefile{toc}{\contentsline {paragraph}{Expert 5 (TD3):}{10}{section*.9}\protected@file@percent }
+\newlabel{eq:R5}{{7}{10}{Expert 5 (TD3):}{equation.7}{}}
+\@writefile{toc}{\contentsline {paragraph}{Expert 6 (PPG):}{10}{section*.10}\protected@file@percent }
+\newlabel{eq:R6}{{9}{10}{Expert 6 (PPG):}{equation.9}{}}
+\newlabel{eq:pi}{{11}{10}{Expert 6 (PPG):}{equation.11}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Per-expert configuration summary, listing the RL algorithm, action-space type, network architecture, reward function, assigned feature subset, and key training hyperparameters for each of the six experts.}}{11}{table.caption.11}\protected@file@percent }
+\newlabel{tab:expert_cfg}{{2}{11}{Per-expert configuration summary, listing the RL algorithm, action-space type, network architecture, reward function, assigned feature subset, and key training hyperparameters for each of the six experts}{table.caption.11}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Reward functions used by each expert policy. Each reward emphasizes a different trading objective to promote behavioral diversity within the ensemble.}}{11}{table.caption.12}\protected@file@percent }
+\newlabel{tab:reward_fn}{{3}{11}{Reward functions used by each expert policy. Each reward emphasizes a different trading objective to promote behavioral diversity within the ensemble}{table.caption.12}{}}
+\citation{kuncheva2003measures}
+\citation{breiman2001random}
+\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Feature subsets assigned to each expert, comprising price-derived, volume, and technical-indicator variables selected to align with each expert's reward objective.}}{12}{table.caption.13}\protected@file@percent }
+\newlabel{tab:feature_subset}{{4}{12}{Feature subsets assigned to each expert, comprising price-derived, volume, and technical-indicator variables selected to align with each expert's reward objective}{table.caption.13}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}Diversity-Regularized Expert Optimization}{12}{subsection.3.4}\protected@file@percent }
+\newlabel{sec:diversity}{{3.4}{12}{Diversity-Regularized Expert Optimization}{subsection.3.4}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Diversity-aware expert optimization pipeline. Rolling-window return correlations across previously trained experts are thresholded and scaled to produce a diversity penalty $D_t$, which is subtracted from the raw trading reward to shape gradient updates toward complementary rather than redundant policies.}}{13}{figure.caption.14}\protected@file@percent }
+\newlabel{fig:expert_div}{{4}{13}{Diversity-aware expert optimization pipeline. Rolling-window return correlations across previously trained experts are thresholded and scaled to produce a diversity penalty $D_t$, which is subtracted from the raw trading reward to shape gradient updates toward complementary rather than redundant policies}{figure.caption.14}{}}
+\citation{lea2017temporal}
+\citation{oord2016wavenet}
+\citation{bai2018empirical}
+\citation{hochreiter1997long}
+\@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces Hyperparameters governing the two-level diversity-management framework, comparing the expert-level correlation-based regularizer with the allocator-level selection-frequency regularizer.}}{14}{table.caption.15}\protected@file@percent }
+\newlabel{tab:div_hparams}{{5}{14}{Hyperparameters governing the two-level diversity-management framework, comparing the expert-level correlation-based regularizer with the allocator-level selection-frequency regularizer}{table.caption.15}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.5}Multi-Horizon Regime Detection}{14}{subsection.3.5}\protected@file@percent }
+\newlabel{sec:regime}{{3.5}{14}{Multi-Horizon Regime Detection}{subsection.3.5}{}}
+\citation{kingma2015adam}
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Multi-horizon regime-detection pipeline. Engineered market features are converted into rule-based, multi-horizon regime labels and processed by the TCN to produce horizon-specific probability distributions over the Sideways, Trending-Up, and Trending-Down classes, which are subsequently passed to the allocator.}}{16}{figure.caption.16}\protected@file@percent }
+\newlabel{fig:regime_pipe}{{5}{16}{Multi-horizon regime-detection pipeline. Engineered market features are converted into rule-based, multi-horizon regime labels and processed by the TCN to produce horizon-specific probability distributions over the Sideways, Trending-Up, and Trending-Down classes, which are subsequently passed to the allocator}{figure.caption.16}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces Internal architecture of the multi-horizon regime-forecasting TCN, showing the temporal encoder, residual dilated convolutional blocks with channel attention, horizon-specific attention pooling, and the six independent per-horizon classification heads.}}{17}{figure.caption.17}\protected@file@percent }
+\newlabel{fig:tcn_arch}{{6}{17}{Internal architecture of the multi-horizon regime-forecasting TCN, showing the temporal encoder, residual dilated convolutional blocks with channel attention, horizon-specific attention pooling, and the six independent per-horizon classification heads}{figure.caption.17}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {6}{\ignorespaces Rule-based criteria used to assign the Sideways, Trending-Up, and Trending-Down regime labels from trend strength, future return, and ADX-based strength thresholds.}}{17}{table.caption.18}\protected@file@percent }
+\newlabel{tab:regime_defs}{{6}{17}{Rule-based criteria used to assign the Sideways, Trending-Up, and Trending-Down regime labels from trend strength, future return, and ADX-based strength thresholds}{table.caption.18}{}}
+\citation{jacobs1991adaptive}
+\citation{jordan1994hierarchical}
+\citation{shazeer2017outrageously}
+\@writefile{lot}{\contentsline {table}{\numberline {7}{\ignorespaces Network configuration and input/output specification of the multi-horizon regime-forecasting TCN, including encoder depth, channel width, dilation schedule, and regularization settings.}}{18}{table.caption.19}\protected@file@percent }
+\newlabel{tab:tcn_arch_tab}{{7}{18}{Network configuration and input/output specification of the multi-horizon regime-forecasting TCN, including encoder depth, channel width, dilation schedule, and regularization settings}{table.caption.19}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {8}{\ignorespaces Training hyperparameters for the multi-horizon TCN regime classifier, including optimizer settings, learning-rate schedule, and early-stopping criteria.}}{18}{table.caption.20}\protected@file@percent }
+\newlabel{tab:regime_train}{{8}{18}{Training hyperparameters for the multi-horizon TCN regime classifier, including optimizer settings, learning-rate schedule, and early-stopping criteria}{table.caption.20}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.6}IQN Hierarchical Allocator}{18}{subsection.3.6}\protected@file@percent }
+\newlabel{sec:allocator}{{3.6}{18}{IQN Hierarchical Allocator}{subsection.3.6}{}}
+\citation{dabney2018distributional}
+\citation{shazeer2017outrageously}
+\citation{rashid2018qmix}
+\citation{lowe2017multi}
+\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces Architecture of the Implicit Quantile Network (IQN) allocator. Environment state, per-expert meta-features, and multi-horizon regime probabilities are jointly encoded and combined with sampled quantile embeddings to estimate quantile-value distributions over the six candidate experts, from which the hierarchical routing decision is derived.}}{20}{figure.caption.21}\protected@file@percent }
+\newlabel{fig:iqn_arch}{{7}{20}{Architecture of the Implicit Quantile Network (IQN) allocator. Environment state, per-expert meta-features, and multi-horizon regime probabilities are jointly encoded and combined with sampled quantile embeddings to estimate quantile-value distributions over the six candidate experts, from which the hierarchical routing decision is derived}{figure.caption.21}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {9}{\ignorespaces Training hyperparameters of the IQN allocator, including optimization, exploration, and quantile-sampling settings used in Stage~2 of training.}}{21}{table.caption.22}\protected@file@percent }
+\newlabel{tab:iqn_hparams}{{9}{21}{Training hyperparameters of the IQN allocator, including optimization, exploration, and quantile-sampling settings used in Stage~2 of training}{table.caption.22}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.7}Trading Environment and Data Pipeline}{21}{subsection.3.7}\protected@file@percent }
+\newlabel{sec:env}{{3.7}{21}{Trading Environment and Data Pipeline}{subsection.3.7}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {8}{\ignorespaces Trading environment with realistic market frictions. The environment supports both discrete and continuous action spaces while explicitly modeling transaction costs, bid--ask spread, slippage, leverage, and maintenance-margin constraints.}}{22}{figure.caption.23}\protected@file@percent }
+\newlabel{fig:trading_env}{{8}{22}{Trading environment with realistic market frictions. The environment supports both discrete and continuous action spaces while explicitly modeling transaction costs, bid--ask spread, slippage, leverage, and maintenance-margin constraints}{figure.caption.23}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {9}{\ignorespaces End-to-end dataset construction pipeline, comprising data preprocessing, technical feature engineering, rule-based regime labeling, online normalization, and the chronological train--test split used throughout the experiments.}}{22}{figure.caption.24}\protected@file@percent }
+\newlabel{fig:data_pipe}{{9}{22}{End-to-end dataset construction pipeline, comprising data preprocessing, technical feature engineering, rule-based regime labeling, online normalization, and the chronological train--test split used throughout the experiments}{figure.caption.24}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {10}{\ignorespaces Trading-environment configuration for the Forex and Crypto asset classes.}}{23}{table.caption.25}\protected@file@percent }
+\newlabel{tab:env_cfg}{{10}{23}{Trading-environment configuration for the Forex and Crypto asset classes}{table.caption.25}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {11}{\ignorespaces Summary of the experimental datasets, listing the sample period, total observation count, chronological train/test split, and number of engineered features for each of the four evaluated assets.}}{23}{table.caption.26}\protected@file@percent }
+\newlabel{tab:dataset_summary}{{11}{23}{Summary of the experimental datasets, listing the sample period, total observation count, chronological train/test split, and number of engineered features for each of the four evaluated assets}{table.caption.26}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {12}{\ignorespaces Catalogue of engineered market features by category, indicating which subset of each category is consumed by the expert policies versus the regime-detection model.}}{24}{table.caption.27}\protected@file@percent }
+\newlabel{tab:feature_eng}{{12}{24}{Catalogue of engineered market features by category, indicating which subset of each category is consumed by the expert policies versus the regime-detection model}{table.caption.27}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.8}Two-Stage Training Procedure}{24}{subsection.3.8}\protected@file@percent }
+\newlabel{sec:training}{{3.8}{24}{Two-Stage Training Procedure}{subsection.3.8}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {4}Experimental Setup}{24}{section.4}\protected@file@percent }
+\citation{yang2020deep}
+\citation{liu2020finrl}
+\@writefile{lot}{\contentsline {table}{\numberline {13}{\ignorespaces Consolidated training configuration for the two-stage learning framework, listing per-stage component settings, training budgets, and diversity-regularization schedules.}}{25}{table.caption.28}\protected@file@percent }
+\newlabel{tab:train_cfg}{{13}{25}{Consolidated training configuration for the two-stage learning framework, listing per-stage component settings, training budgets, and diversity-regularization schedules}{table.caption.28}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {14}{\ignorespaces Baseline methods used for performance comparison, spanning a passive heuristic, a rule-based technical strategy, and each standalone RL expert evaluated independently of the allocator.}}{25}{table.caption.29}\protected@file@percent }
+\newlabel{tab:baselines}{{14}{25}{Baseline methods used for performance comparison, spanning a passive heuristic, a rule-based technical strategy, and each standalone RL expert evaluated independently of the allocator}{table.caption.29}{}}
+\citation{sharpe1966mutual}
+\citation{sortino1994performance}
+\citation{markowitz1952portfolio}
+\@writefile{lot}{\contentsline {table}{\numberline {15}{\ignorespaces Ablation variants used to isolate the contribution of individual DAHERL components, together with two reference policies (Random Allocator and Best Expert) that bound the performance of adaptive routing from below and above.}}{26}{table.caption.30}\protected@file@percent }
+\newlabel{tab:ablation_variants}{{15}{26}{Ablation variants used to isolate the contribution of individual DAHERL components, together with two reference policies (Random Allocator and Best Expert) that bound the performance of adaptive routing from below and above}{table.caption.30}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {16}{\ignorespaces Definitions of the four performance metrics used throughout the results section, covering risk-adjusted return (Sharpe, Sortino), cumulative profitability (Total Return), and capital-preservation risk (Maximum Drawdown).}}{26}{table.caption.31}\protected@file@percent }
+\newlabel{tab:eval_metrics}{{16}{26}{Definitions of the four performance metrics used throughout the results section, covering risk-adjusted return (Sharpe, Sortino), cumulative profitability (Total Return), and capital-preservation risk (Maximum Drawdown)}{table.caption.31}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {5}Results and Analysis}{27}{section.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.1}Main Performance}{27}{subsection.5.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {17}{\ignorespaces Cross-asset average training-set performance of DAHERL versus heuristic and standalone RL baselines, averaged across BTCUSDT, ETHUSDT, EURUSD, and USDJPY. DAHERL attains the highest return and risk-adjusted ratios together with the lowest average drawdown among the methods evaluated.}}{27}{table.caption.32}\protected@file@percent }
+\newlabel{tab:main_perf}{{17}{27}{Cross-asset average training-set performance of DAHERL versus heuristic and standalone RL baselines, averaged across BTCUSDT, ETHUSDT, EURUSD, and USDJPY. DAHERL attains the highest return and risk-adjusted ratios together with the lowest average drawdown among the methods evaluated}{table.caption.32}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {10}{\ignorespaces Portfolio value trajectories on EURUSD for DAHERL and comparison strategies. DAHERL exhibits both a steeper long-run growth trajectory and visibly smaller peak-to-trough swings than the heuristic and standalone RL baselines, consistent with its higher return and lower drawdown reported in Table~\ref {tab:main_perf}.}}{28}{figure.caption.33}\protected@file@percent }
+\newlabel{fig:portfolio_curve}{{10}{28}{Portfolio value trajectories on EURUSD for DAHERL and comparison strategies. DAHERL exhibits both a steeper long-run growth trajectory and visibly smaller peak-to-trough swings than the heuristic and standalone RL baselines, consistent with its higher return and lower drawdown reported in Table~\ref {tab:main_perf}}{figure.caption.33}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {11}{\ignorespaces Performance comparison on USDJPY across heuristic, single-agent RL, and DAHERL variants, confirming that the relative ordering observed in the cross-asset averages of Table~\ref {tab:main_perf} is also visible at the level of an individual instrument.}}{29}{figure.caption.34}\protected@file@percent }
+\newlabel{fig:perf_cmp}{{11}{29}{Performance comparison on USDJPY across heuristic, single-agent RL, and DAHERL variants, confirming that the relative ordering observed in the cross-asset averages of Table~\ref {tab:main_perf} is also visible at the level of an individual instrument}{figure.caption.34}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.2}Per-Asset Behavior and Ablations}{29}{subsection.5.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {18}{\ignorespaces Per-asset decomposition of total return across ETHUSDT, EURUSD, USDJPY, and BTCUSDT. DAHERL achieves the highest total return on every individual asset, indicating that its aggregate advantage generalizes across both cryptocurrency and foreign-exchange instruments rather than being driven by a single market.}}{29}{table.caption.35}\protected@file@percent }
+\newlabel{tab:per_asset}{{18}{29}{Per-asset decomposition of total return across ETHUSDT, EURUSD, USDJPY, and BTCUSDT. DAHERL achieves the highest total return on every individual asset, indicating that its aggregate advantage generalizes across both cryptocurrency and foreign-exchange instruments rather than being driven by a single market}{table.caption.35}{}}
+\citation{shazeer2017outrageously}
+\citation{kuncheva2003measures}
+\@writefile{lot}{\contentsline {table}{\numberline {19}{\ignorespaces Ablation results on EURUSD, showing the progressive performance impact of removing allocator diversity, expert diversity, and regime awareness, bounded below by a Random Allocator and above by a Best-Expert reference policy.}}{30}{table.caption.36}\protected@file@percent }
+\newlabel{tab:ablation_results}{{19}{30}{Ablation results on EURUSD, showing the progressive performance impact of removing allocator diversity, expert diversity, and regime awareness, bounded below by a Random Allocator and above by a Best-Expert reference policy}{table.caption.36}{}}
+\citation{cont2001empirical}
+\@writefile{lof}{\contentsline {figure}{\numberline {12}{\ignorespaces Graphical comparison of ablation variants on EURUSD, illustrating the monotonic performance decline as expert diversity, allocator diversity, and regime awareness are successively removed, with the sharpest degradation associated with the loss of regime information.}}{31}{figure.caption.37}\protected@file@percent }
+\newlabel{fig:ablation_fig}{{12}{31}{Graphical comparison of ablation variants on EURUSD, illustrating the monotonic performance decline as expert diversity, allocator diversity, and regime awareness are successively removed, with the sharpest degradation associated with the loss of regime information}{figure.caption.37}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.3}Generalization, Efficiency, and Allocation Patterns}{31}{subsection.5.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {20}{\ignorespaces Generalization results under an out-of-sample stress evaluation, averaged across all four assets. DAHERL does not achieve the highest average return under this adverse regime but maintains the second-lowest average maximum drawdown, avoiding the severe collapses exhibited by several standalone experts.}}{31}{table.caption.38}\protected@file@percent }
+\newlabel{tab:gen_results}{{20}{31}{Generalization results under an out-of-sample stress evaluation, averaged across all four assets. DAHERL does not achieve the highest average return under this adverse regime but maintains the second-lowest average maximum drawdown, avoiding the severe collapses exhibited by several standalone experts}{table.caption.38}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {21}{\ignorespaces Computational footprint of DAHERL, reporting parameter counts and per-step inference latency for the IQN allocator and each of the six experts. The complete system remains lightweight, with a total parameter count of under one million and sub-millisecond per-step latency.}}{32}{table.caption.39}\protected@file@percent }
+\newlabel{tab:complexity}{{21}{32}{Computational footprint of DAHERL, reporting parameter counts and per-step inference latency for the IQN allocator and each of the six experts. The complete system remains lightweight, with a total parameter count of under one million and sub-millisecond per-step latency}{table.caption.39}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {22}{\ignorespaces Realized expert-selection frequencies on EURUSD. No single expert exceeds the allocator's diversity threshold ($\eta =0.45$), indicating that the selection-diversity penalty successfully maintains balanced utilization of the expert pool in deployment.}}{32}{table.caption.40}\protected@file@percent }
+\newlabel{tab:usage_stats}{{22}{32}{Realized expert-selection frequencies on EURUSD. No single expert exceeds the allocator's diversity threshold ($\eta =0.45$), indicating that the selection-diversity penalty successfully maintains balanced utilization of the expert pool in deployment}{table.caption.40}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {13}{\ignorespaces Distribution of allocator expert-selection frequencies on EURUSD, showing a comparatively even spread across all six experts (10.30\%--22.26\%) with no expert dominating despite differing individual performance.}}{33}{figure.caption.41}\protected@file@percent }
+\newlabel{fig:sel_freq}{{13}{33}{Distribution of allocator expert-selection frequencies on EURUSD, showing a comparatively even spread across all six experts (10.30\%--22.26\%) with no expert dominating despite differing individual performance}{figure.caption.41}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {14}{\ignorespaces Regime-conditional expert-selection frequencies on EURUSD at forecast horizon~4, showing that the allocator's expert preferences shift systematically with the predicted market regime rather than remaining static across conditions.}}{33}{figure.caption.42}\protected@file@percent }
+\newlabel{fig:sel_regime}{{14}{33}{Regime-conditional expert-selection frequencies on EURUSD at forecast horizon~4, showing that the allocator's expert preferences shift systematically with the predicted market regime rather than remaining static across conditions}{figure.caption.42}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {15}{\ignorespaces Confusion matrix for BTCUSDT regime prediction at forecast horizon~6, summarizing per-class classification accuracy and the dominant sources of misclassification between the Sideways, Trending-Up, and Trending-Down regimes.}}{34}{figure.caption.43}\protected@file@percent }
+\newlabel{fig:confusion}{{15}{34}{Confusion matrix for BTCUSDT regime prediction at forecast horizon~6, summarizing per-class classification accuracy and the dominant sources of misclassification between the Sideways, Trending-Up, and Trending-Down regimes}{figure.caption.43}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {16}{\ignorespaces Representative ETHUSDT regime examples at forecast horizon~3, illustrating characteristic price trajectories associated with the Sideways, Trending-Up, and Trending-Down labels produced by the rule-based labeling procedure of Section~\ref {sec:regime}.}}{35}{figure.caption.44}\protected@file@percent }
+\newlabel{fig:regime_examples}{{16}{35}{Representative ETHUSDT regime examples at forecast horizon~3, illustrating characteristic price trajectories associated with the Sideways, Trending-Up, and Trending-Down labels produced by the rule-based labeling procedure of Section~\ref {sec:regime}}{figure.caption.44}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {17}{\ignorespaces Evolution of expert-diversity statistics over the course of Stage-1 training on EURUSD, showing how behavioral separation among experts increases as the diversity-penalty curriculum ramps up.}}{35}{figure.caption.45}\protected@file@percent }
+\newlabel{fig:div_evolution}{{17}{35}{Evolution of expert-diversity statistics over the course of Stage-1 training on EURUSD, showing how behavioral separation among experts increases as the diversity-penalty curriculum ramps up}{figure.caption.45}{}}
+\citation{hessel2018rainbow}
+\citation{garcia2015comprehensive}
+\citation{rockafellar2000optimization}
+\citation{chow2014algorithms}
+\citation{lowe2017multi}
+\citation{rashid2018qmix}
+\citation{shazeer2017outrageously}
+\@writefile{lof}{\contentsline {figure}{\numberline {18}{\ignorespaces Cross-expert return-correlation matrix on EURUSD under diversity regularization, showing that pairwise correlations remain within the tolerance region established by the similarity threshold $\theta =0.5$ introduced in Section~\ref {sec:diversity}.}}{36}{figure.caption.46}\protected@file@percent }
+\newlabel{fig:corr_matrix}{{18}{36}{Cross-expert return-correlation matrix on EURUSD under diversity regularization, showing that pairwise correlations remain within the tolerance region established by the similarity threshold $\theta =0.5$ introduced in Section~\ref {sec:diversity}}{figure.caption.46}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {6}Discussion}{36}{section.6}\protected@file@percent }
+\newlabel{sec:discussion}{{6}{36}{Discussion}{section.6}{}}
+\citation{liu2020finrl}
+\citation{yang2020deep}
+\@writefile{toc}{\contentsline {section}{\numberline {7}Conclusion}{37}{section.7}\protected@file@percent }
+\bibcite{moody1998performance}{1}
+\bibcite{moody2001learning}{2}
+\bibcite{mnih2015human}{3}
+\bibcite{schulman2017ppo}{4}
+\bibcite{haarnoja2018soft}{5}
+\bibcite{lillicrap2015continuous}{6}
+\bibcite{wang2016dueling}{7}
+\bibcite{bellemare2017distributional}{8}
+\bibcite{dabney2018implicit}{9}
+\bibcite{bai2018empirical}{10}
+\bibcite{osband2016deep}{11}
+\bibcite{lee2019sunrise}{12}
+\bibcite{fischer2018deep}{13}
+\bibcite{zhang2020deep}{14}
+\bibcite{zhang2021multi}{15}
+\bibcite{rockafellar2000optimization}{16}
+\bibcite{vanhasselt2016deep}{17}
+\bibcite{kuznetsov2020controlling}{18}
+\bibcite{fujimoto2018addressing}{19}
+\bibcite{cobbe2021phasic}{20}
+\bibcite{hamilton1989new}{21}
+\bibcite{watkins1992qlearning}{22}
+\bibcite{sutton2000policy}{23}
+\bibcite{silver2014deterministic}{24}
+\bibcite{schulman2015trust}{25}
+\bibcite{mnih2016asynchronous}{26}
+\bibcite{hessel2018rainbow}{27}
+\bibcite{dabney2018distributional}{28}
+\bibcite{chow2014algorithms}{29}
+\bibcite{garcia2015comprehensive}{30}
+\bibcite{sutton1999between}{31}
+\bibcite{dayan1993feudal}{32}
+\bibcite{dietterich2000hierarchical}{33}
+\bibcite{bacon2017option}{34}
+\bibcite{vezhnevets2017feudal}{35}
+\bibcite{jacobs1991adaptive}{36}
+\bibcite{jordan1994hierarchical}{37}
+\bibcite{shazeer2017outrageously}{38}
+\bibcite{kuncheva2003measures}{39}
+\bibcite{breiman2001random}{40}
+\bibcite{dietterich2000ensemble}{41}
+\bibcite{lowe2017multi}{42}
+\bibcite{rashid2018qmix}{43}
+\bibcite{lea2017temporal}{44}
+\bibcite{oord2016wavenet}{45}
+\bibcite{hochreiter1997long}{46}
+\bibcite{jiang2017deep}{47}
+\bibcite{deng2016deep}{48}
+\bibcite{liu2020finrl}{49}
+\bibcite{xiong2018practical}{50}
+\bibcite{yang2020deep}{51}
+\bibcite{ye2020reinforcement}{52}
+\bibcite{theate2021application}{53}
+\bibcite{zhang2020trading}{54}
+\bibcite{buehler2019deep}{55}
+\bibcite{markowitz1952portfolio}{56}
+\bibcite{sharpe1966mutual}{57}
+\bibcite{sortino1994performance}{58}
+\bibcite{cont2001empirical}{59}
+\bibcite{kingma2015adam}{60}
+\@writefile{toc}{\contentsline {section}{\numberline {A}Appendix}{40}{appendix.A}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {A.1}Expert Network Architectures}{40}{subsection.A.1}\protected@file@percent }
+\newlabel{app:arch}{{A.1}{40}{Expert Network Architectures}{subsection.A.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {19}{\ignorespaces Internal network architectures of the six individual experts, contrasting the actor-critic separation of PPO, the twin-critic designs of SAC and TD3, the dueling streams of DDQN, the quantile-critic ensemble of TQC, and the auxiliary value phase of PPG.}}{41}{figure.caption.50}\protected@file@percent }
+\newlabel{fig:app_a1}{{19}{41}{Internal network architectures of the six individual experts, contrasting the actor-critic separation of PPO, the twin-critic designs of SAC and TD3, the dueling streams of DDQN, the quantile-critic ensemble of TQC, and the auxiliary value phase of PPG}{figure.caption.50}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {A.2}Feature Correlation Analysis}{41}{subsection.A.2}\protected@file@percent }
+\newlabel{app:features}{{A.2}{41}{Feature Correlation Analysis}{subsection.A.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {20}{\ignorespaces Pairwise correlation matrix of the 20 engineered features on BTCUSDT, revealing distinct correlated blocks corresponding to price/trend, volatility, and momentum indicators. Expert feature subsets are assigned across these blocks to minimize redundant information exposure.}}{42}{figure.caption.51}\protected@file@percent }
+\newlabel{fig:app_a2}{{20}{42}{Pairwise correlation matrix of the 20 engineered features on BTCUSDT, revealing distinct correlated blocks corresponding to price/trend, volatility, and momentum indicators. Expert feature subsets are assigned across these blocks to minimize redundant information exposure}{figure.caption.51}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {A.3}Regime Detection Diagnostics}{42}{subsection.A.3}\protected@file@percent }
+\newlabel{app:regime}{{A.3}{42}{Regime Detection Diagnostics}{subsection.A.3}{}}
+\@writefile{toc}{\contentsline {paragraph}{Generalization gap and its implications.}{42}{section*.52}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {23}{\ignorespaces Per-horizon regime-classification accuracy on training versus test data for all four assets. The substantial train--test gap at every horizon reflects the intrinsic difficulty of regime labeling on non-stationary financial data and motivates the confidence-weighted design of the allocator's regime-alignment reward.}}{43}{table.caption.53}\protected@file@percent }
+\newlabel{tab:app_a1}{{23}{43}{Per-horizon regime-classification accuracy on training versus test data for all four assets. The substantial train--test gap at every horizon reflects the intrinsic difficulty of regime labeling on non-stationary financial data and motivates the confidence-weighted design of the allocator's regime-alignment reward}{table.caption.53}{}}
+\@writefile{toc}{\contentsline {paragraph}{Empirical regime distribution.}{43}{section*.54}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {21}{\ignorespaces Empirical regime-class distribution for BTCUSDT at forecast horizon~4, showing the Sideways class substantially outnumbering the Trending-Up and Trending-Down classes and motivating the class-weighted training loss described in Section~\ref {sec:regime}.}}{43}{figure.caption.55}\protected@file@percent }
+\newlabel{fig:app_a3}{{21}{43}{Empirical regime-class distribution for BTCUSDT at forecast horizon~4, showing the Sideways class substantially outnumbering the Trending-Up and Trending-Down classes and motivating the class-weighted training loss described in Section~\ref {sec:regime}}{figure.caption.55}{}}
+\@writefile{toc}{\contentsline {paragraph}{Multi-horizon probability trajectories.}{44}{section*.56}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {22}{\ignorespaces Predicted multi-horizon regime probabilities over time for BTCUSDT. Near-term forecasts (h1--h2) exhibit sharper, more confident transitions, while longer-horizon forecasts (h5--h6) remain closer to a uniform prior, reflecting increasing epistemic uncertainty at longer lead times.}}{44}{figure.caption.57}\protected@file@percent }
+\newlabel{fig:app_a7}{{22}{44}{Predicted multi-horizon regime probabilities over time for BTCUSDT. Near-term forecasts (h1--h2) exhibit sharper, more confident transitions, while longer-horizon forecasts (h5--h6) remain closer to a uniform prior, reflecting increasing epistemic uncertainty at longer lead times}{figure.caption.57}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {A.4}Training Diagnostics}{44}{subsection.A.4}\protected@file@percent }
+\newlabel{app:training}{{A.4}{44}{Training Diagnostics}{subsection.A.4}{}}
+\citation{cobbe2021phasic}
+\@writefile{lof}{\contentsline {figure}{\numberline {23}{\ignorespaces Training curves for the PPG expert on BTCUSDT, showing an initial rapid reward increase followed by periodic dips coinciding with the auxiliary value-distillation phase, which recover to a higher asymptotic reward level.}}{45}{figure.caption.58}\protected@file@percent }
+\newlabel{fig:app_a4}{{23}{45}{Training curves for the PPG expert on BTCUSDT, showing an initial rapid reward increase followed by periodic dips coinciding with the auxiliary value-distillation phase, which recover to a higher asymptotic reward level}{figure.caption.58}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {24}{\ignorespaces IQN allocator training curves on USDJPY, showing entropy declining from an initial uniform-exploration regime to a stable, moderate level---rather than collapsing to zero---while the mean estimated quantile value increases over training.}}{46}{figure.caption.59}\protected@file@percent }
+\newlabel{fig:app_a5}{{24}{46}{IQN allocator training curves on USDJPY, showing entropy declining from an initial uniform-exploration regime to a stable, moderate level---rather than collapsing to zero---while the mean estimated quantile value increases over training}{figure.caption.59}{}}
+\@writefile{toc}{\contentsline {paragraph}{Diversity curriculum schedule.}{46}{section*.60}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {25}{\ignorespaces Piecewise-linear curriculum schedule for the expert-level diversity penalty coefficient $\lambda _t$, ramping from zero during early training to full strength by the end of Stage~1, timed to coincide with the window over which rolling-correlation estimates become statistically reliable.}}{47}{figure.caption.61}\protected@file@percent }
+\newlabel{fig:app_a6}{{25}{47}{Piecewise-linear curriculum schedule for the expert-level diversity penalty coefficient $\lambda _t$, ramping from zero during early training to full strength by the end of Stage~1, timed to coincide with the window over which rolling-correlation estimates become statistically reliable}{figure.caption.61}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {A.5}Runtime Analysis}{47}{subsection.A.5}\protected@file@percent }
+\newlabel{app:runtime}{{A.5}{47}{Runtime Analysis}{subsection.A.5}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {24}{\ignorespaces Wall-clock training-time breakdown by component on a single NVIDIA A100 GPU, reporting total training steps, total training time, and per-step latency. The complete DAHERL system requires approximately 30 GPU-hours to train on a single asset.}}{47}{table.caption.62}\protected@file@percent }
+\newlabel{tab:app_a2}{{24}{47}{Wall-clock training-time breakdown by component on a single NVIDIA A100 GPU, reporting total training steps, total training time, and per-step latency. The complete DAHERL system requires approximately 30 GPU-hours to train on a single asset}{table.caption.62}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {A.6}Reproducibility}{48}{subsection.A.6}\protected@file@percent }
+\newlabel{app:repro}{{A.6}{48}{Reproducibility}{subsection.A.6}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {25}{\ignorespaces Reproducibility checklist summarizing the concrete measures adopted to support independent verification of the DAHERL implementation, spanning code availability, configuration management, seed control, and evaluation consistency.}}{48}{table.caption.63}\protected@file@percent }
+\newlabel{tab:app_a3}{{25}{48}{Reproducibility checklist summarizing the concrete measures adopted to support independent verification of the DAHERL implementation, spanning code availability, configuration management, seed control, and evaluation consistency}{table.caption.63}{}}
+\gdef \@abspage@last{48}

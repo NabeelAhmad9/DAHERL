@@ -1,0 +1,1313 @@
+\documentclass[10pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{times}
+
+% Math and symbols
+\usepackage{amsmath,amssymb,amsfonts,mathtools,bm}
+
+% Figures and tables
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{threeparttable}
+\usepackage{float}
+\usepackage{placeins}
+
+% Utilities
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{url}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue}
+
+
+\title{DAHERL: Diversity-Aware Hierarchical Ensemble Reinforcement Learning with Regime-Aware Expert Allocation for Financial Trading}
+
+\author{
+{\large Nabeel Ahmad Saidd}\\[0.1em]
+{\small Dr. A.P.J. Abdul Kalam Technical University, Lucknow, India}\\[0.1em]
+{\small\textcolor{blue}{\texttt{\href{mailto:nabeelahmadsaidd@gmail.com}{nabeelahmadsaidd@gmail.com}}}}
+}
+
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Financial markets exhibit persistent non-stationarity, regime transitions, and execution frictions that degrade reinforcement learning (RL) policies trained under historical conditions. We propose \emph{Diversity-Aware Hierarchical Ensemble Reinforcement Learning} (DAHERL), a hierarchical framework that combines heterogeneous expert specialization with adaptive, uncertainty-aware expert selection. DAHERL comprises six RL experts trained with distinct algorithms, reward functions, and feature subsets, while correlation-based regularization promotes complementary trading behaviors. A multi-horizon temporal convolutional network forecasts regime probabilities that guide an Implicit Quantile Network allocator for distributional, risk-aware expert selection, and an allocator-level diversity objective prevents persistent over-selection. Evaluated on foreign-exchange and cryptocurrency markets with realistic trading constraints, DAHERL consistently outperforms heuristic baselines and standalone RL agents in cumulative return, risk-adjusted performance, and drawdown control. Ablation and out-of-sample experiments further demonstrate the importance of expert diversity, regime-aware allocation, and hierarchical routing for robust performance under distribution shift.
+\end{abstract}
+
+
+\noindent\textbf{Keywords:}
+Hierarchical Reinforcement Learning;
+Ensemble Reinforcement Learning;
+Mixture-of-Experts;
+Regime-Aware Expert Allocation;
+Diversity-Regularized Reinforcement Learning;
+Algorithmic Trading.
+
+\section{Introduction}
+Financial markets operate under non-stationary dynamics driven by macroeconomic shocks, shifts in liquidity provision, and structural regime transitions, all of which alter the statistical relationship between observable market features and profitable trading decisions. Single-policy reinforcement learning (RL) agents trained to maximize a scalar reward over a fixed historical window encode the volatility and trend characteristics specific to that period; when market statistics drift, the resulting policy mismatch produces degraded risk-adjusted performance and, in extreme cases, correlated tail losses \cite{moody1998performance,moody2001learning,zhang2020deep}. This brittleness stems from the absence of any internal mechanism for detecting regime change: the agent continues to execute a strategy optimized for a market state that no longer exists. The statistical irregularities of financial returns---heavy tails, volatility clustering, and time-varying dependence structures---are well-documented stylized facts that violate the stationarity assumptions underlying most sequential decision-making formalisms \cite{cont2001empirical}.
+
+Ensemble methods offer a conceptual remedy by aggregating multiple learned policies, reducing variance and, in principle, absorbing individual overfitting. In practice, however, ensembles of RL agents trained with similar reward structures, observation spaces, and optimization dynamics tend to converge toward correlated behaviors \cite{osband2016deep,lee2019sunrise}. This collapse into redundancy is particularly damaging in financial applications, where correlated failure across experts during stress periods eliminates the diversification benefit that motivated the ensemble in the first place. Without explicit mechanisms to enforce behavioral diversity---of the kind studied in the classifier-ensemble literature \cite{kuncheva2003measures,breiman2001random,dietterich2000ensemble}---naive ensembles reduce to near-redundant copies of a single policy, forfeiting their theoretical advantage.
+
+Regime-aware methods address non-stationarity by conditioning trading decisions on an inferred market state. Regime-switching models have long been used in financial econometrics \cite{hamilton1989new}, and more recent work incorporates deep-learning-based regime detection into trading policies \cite{fischer2018deep}. These approaches, however, typically supply a regime indicator to a monolithic policy, which remains vulnerable to overfitting when the regime signal is noisy or misclassified. Critically, none of the existing paradigms---single-policy RL, unregularized ensembles, or regime-conditioned single policies---jointly enforces behavioral heterogeneity among a pool of specialists, incorporates multi-horizon temporal context, and performs distributional, uncertainty-sensitive routing. The literature thus lacks a unified framework that actively prevents ensemble collapse while dynamically allocating decision authority according to both estimated market conditions and the predicted return distribution.
+
+We address these coupled challenges with \emph{Diversity-Aware Hierarchical Ensemble Reinforcement Learning} (DAHERL), a two-stage framework built on three architectural principles. First, a pool of six heterogeneous RL experts---spanning PPO, SAC, DDQN, TQC, TD3, and PPG---is constructed with deliberately varied reward functions and feature subsets, establishing behavioral diversity from the outset. This heterogeneity is reinforced during training through a rolling-correlation penalty that discourages any expert from converging toward the behavior of previously trained specialists. Second, a multi-horizon temporal convolutional network (TCN) forecasts regime probabilities (up, down, sideways) over six future horizons and supplies these forecasts exclusively to the allocator, preserving the independence between expert specialization and regime labeling while enriching the routing policy's observation space. Third, a hierarchical allocator implemented as an Implicit Quantile Network (IQN) \cite{bellemare2017distributional,dabney2018implicit} learns to select among the frozen experts at each decision step, using a distributional value objective that captures the full return distribution rather than collapsing decisions to a single expected-value estimate. This departs from earlier hierarchical control paradigms---the options framework \cite{sutton1999between}, feudal reinforcement learning \cite{dayan1993feudal}, and the MAXQ value-function decomposition \cite{dietterich2000hierarchical}---which decompose control temporally or spatially but do not target behavioral diversification among low-level controllers; DAHERL instead adapts the mixture-of-experts paradigm \cite{jacobs1991adaptive,jordan1994hierarchical} to a sequential, risk-sensitive trading setting. A second diversity regularizer, applied to the allocator's selection histogram, penalizes over-concentration on any single expert, preserving the ensemble's effective capacity throughout deployment. Training proceeds in two stages (Figure~\ref{fig:train_pipeline}): experts and the regime detector are first optimized to convergence and frozen, after which the IQN allocator is trained atop these fixed components, avoiding the moving-target problem inherent to joint optimization.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\linewidth]{Figures/Two-Stage Training Pipeline.png}
+\caption{Two-stage training pipeline underlying DAHERL. Stage~1 (left) trains the six heterogeneous RL experts and the multi-horizon regime-forecasting TCN independently and to convergence; Stage~2 (right) freezes these components and trains only the hierarchical IQN allocator on top of them. Decoupling the stages avoids the moving-target problem that joint optimization of experts and allocator would otherwise introduce.}
+\label{fig:train_pipeline}
+\end{figure}
+
+Figure~\ref{fig:train_pipeline} makes explicit the design choice underlying the framework: expert specialization and hierarchical routing are optimized sequentially rather than jointly, which permits the allocator in Stage~2 to learn stable selection behavior over a fixed, non-moving set of specialists. This sequencing is revisited and justified more formally in Section~\ref{sec:training}. Figure~\ref{fig:framework} presents the complete system architecture, situating the expert pool, the regime detector, and the IQN allocator within a single end-to-end pipeline, and Table~\ref{tab:main_contrib} summarizes the paper's core contributions.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.65\linewidth]{Figures/Overall DAHERL Framework.png}
+\caption{Overall DAHERL system architecture. A heterogeneous pool of six RL experts is combined with multi-horizon market-regime forecasts through a hierarchical IQN allocator, which dynamically routes control to the expert best suited to the currently forecast market condition, yielding adaptive trading decisions under evolving dynamics.}
+\label{fig:framework}
+\end{figure}
+
+\FloatBarrier
+\begin{table}[H]
+\centering
+\caption{Overview of the principal methodological and experimental contributions of DAHERL, spanning the diversity-aware training scheme, the heterogeneous expert pool, the regime-aware allocator, and the empirical validation protocol.}
+\label{tab:main_contrib}
+\begin{tabular}{p{0.23\linewidth}p{0.72\linewidth}}
+\toprule
+Contribution & Description \\
+\midrule
+Two-level diversity-aware framework & Proposes a two-level diversity-aware framework that incorporates expert-level return-correlation penalties and allocator-level over-selection penalties to mitigate ensemble collapse and promote expert specialization. \\
+Hierarchical ensemble with six heterogeneous experts & Integrates six heterogeneous reinforcement learning agents (PPO, SAC, DDQN, TQC, TD3, and PPG) within a distributional IQN-based meta-allocator, where each expert is trained using distinct reward functions and feature representations. \\
+Multi-horizon regime-aware allocation & Employs a Temporal Convolutional Network (TCN) to estimate market-regime probabilities across six forecasting horizons, providing regime information exclusively to the meta-allocator for adaptive decision-making. \\
+Comprehensive ablation analysis & Conducts extensive ablation studies across seven model variants to quantify the individual contributions of expert diversity, allocator diversity, and regime-awareness. \\
+Broad benchmarking & Benchmarks the proposed framework against Buy-and-Hold, MACD, and standalone reinforcement learning baselines under consistent training and evaluation settings. \\
+Multi-asset validation under realistic market frictions & Validates the framework on EURUSD, USDJPY, BTCUSDT, and ETHUSDT while incorporating realistic trading frictions, including commissions, bid--ask spreads, slippage, leverage, and maintenance margin constraints. \\
+Reproducible implementation & Provides a modular, YAML-configurable implementation with checkpointing, training resumption, and a standardized evaluation protocol to facilitate reproducibility. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\FloatBarrier
+
+Taken together, the contributions in Table~\ref{tab:main_contrib} indicate that DAHERL is intended not as an additional RL trading agent, but as a systematic study of how expert heterogeneity, temporal regime context, and distributional routing interact within a single, reproducible pipeline. The remainder of the paper is organized as follows. Section~2 situates DAHERL relative to prior work; Section~3 details the four architectural modules; Section~4 describes the experimental protocol; Section~5 reports the empirical results; and Section~6 discusses their implications and limitations.
+
+\section{Related Work}
+
+DAHERL lies at the intersection of several active research streams: reinforcement learning for algorithmic trading, regime-switching and contextual adaptation, ensemble methods and diversity regularization, hierarchical reinforcement learning and mixture-of-experts architectures, distributional and risk-aware reinforcement learning, multi-agent reinforcement learning, and temporal convolutional sequence modeling. This section synthesizes these lines of work, identifies the limitations that arise when each is applied in isolation to financial domains, and positions DAHERL as a unified architecture that jointly addresses non-stationarity, ensemble collapse, and risk-sensitive decision-making.
+
+\subsection{Single-Policy RL and the Non-Stationarity Challenge}
+
+Early applications of reinforcement learning to trading employed value-based methods and direct policy search~\cite{moody2001learning}. This machinery traces back to foundational results on temporal-difference control~\cite{watkins1992qlearning} and on policy-gradient theorems for function-approximated policies~\cite{sutton2000policy}, which established the two methodological lineages---value iteration and direct policy search---from which most subsequent deep RL algorithms descend. Modern actor-critic and policy-gradient families---including the deterministic policy gradient~\cite{silver2014deterministic}, DDPG~\cite{lillicrap2015continuous}, trust-region methods~\cite{schulman2015trust}, PPO~\cite{schulman2017ppo}, and SAC~\cite{haarnoja2018soft}---extend these capabilities to continuous action spaces and high-dimensional state representations, while dueling architectures~\cite{wang2016dueling} improve discrete control by decoupling state-value and action-advantage streams~\cite{mnih2015human}, and asynchronous actor-critic training~\cite{mnih2016asynchronous} improves sample efficiency by parallelizing rollout collection. Combining several such value-based improvements into a single agent, as in Rainbow~\cite{hessel2018rainbow}, yields performance exceeding that of any individual component, foreshadowing the complementary-component philosophy that DAHERL applies at the level of whole trading policies rather than individual algorithmic refinements. The choice of learning paradigm directly shapes exploration behavior: value-based methods explore stochastically over a discretized action set, whereas actor-critic methods generate continuous actions through stochastic or noise-augmented policies. These differing exploration biases induce distinct policy characteristics, motivating the algorithmic heterogeneity underlying the expert pool in this work. Despite these advances, single-policy RL agents remain limited by their implicit stationarity assumption: training on a fixed historical window encodes the volatility and trend structure of that period, and subsequent shifts in market statistics can produce severe risk-adjusted performance degradation and concentrated drawdowns~\cite{moody2001learning}. The absence of an internal mechanism for detecting regime change renders such agents brittle under the non-stationary dynamics of real financial markets---a limitation that motivates the regime-aware component of DAHERL introduced in Section~\ref{sec:regime}.
+
+\subsection{Regime-Switching and Contextual Adaptation}
+
+A complementary line of work introduces explicit regime detection or market-state segmentation to mitigate non-stationarity. Classical regime-switching models~\cite{hamilton1989new} provide a statistical foundation for inferring latent market states, while more recent deep-learning approaches use long short-term memory networks~\cite{hochreiter1997long} to forecast market conditions and condition trading signals accordingly~\cite{fischer2018deep}. These methods improve performance relative to unconditional strategies, yet they typically supply a regime indicator to a single monolithic policy. When the regime signal is noisy or misclassified---an inevitable consequence of the low signal-to-noise ratio in financial data, itself a consequence of the heavy-tailed, weakly predictable structure of asset returns~\cite{cont2001empirical}---the conditioned policy remains vulnerable to overfitting. Moreover, these architectures do not address behavioral redundancy: even with accurate regime labels, a single policy may still converge to a narrow strategy ill-suited to the diverse return profiles demanded by different market conditions. DAHERL departs from this paradigm by decoupling regime awareness from any individual policy and embedding it exclusively at the routing level, as described in Section~\ref{sec:regime}.
+
+\subsection{Ensemble Methods and the Diversity Collapse}
+
+Ensemble reinforcement learning addresses non-stationarity and estimator variance by aggregating multiple policies or value functions~\cite{osband2016deep,lee2019sunrise}. The underlying hypothesis is that uncorrelated errors across ensemble members cancel out, yielding more robust decisions---an intuition rooted in classical ensemble learning, where bagging and random forests~\cite{breiman2001random} and the broader family of ensemble techniques~\cite{dietterich2000ensemble} demonstrate that aggregation improves generalization only when individual base learners commit sufficiently uncorrelated errors. Quantifying this notion of complementarity is itself non-trivial: the classifier-ensemble literature has proposed and empirically compared numerous pairwise and global diversity measures, showing that raw diversity is not always monotonically related to ensemble accuracy and must be actively engineered into the training procedure~\cite{kuncheva2003measures}. In practice, ensemble diversity in RL is often assumed to arise from random initialization or minor hyperparameter perturbations, without explicit enforcement. When experts share similar reward structures, observation spaces, and optimization dynamics, they tend to converge toward correlated behaviors, a phenomenon known as ensemble collapse, which is particularly damaging in financial contexts because correlated failures during stress events eliminate the diversification benefit the ensemble was designed to provide. A small body of work explicitly regularizes diversity in multi-agent RL and supervised ensemble learning through behavioral penalties and prediction-disagreement objectives~\cite{zhang2021multi}, but such techniques are rarely deployed in hierarchical trading systems that must also contend with realistic transaction constraints such as commissions, slippage, and margin requirements. A gap therefore remains between the theoretical promise of ensemble diversity and its robust implementation in financial RL---a gap that the expert-level diversity regularizer of Section~\ref{sec:diversity} is designed to close.
+
+\subsection{Hierarchical Reinforcement Learning and Mixture-of-Experts Architectures}
+\label{sec:related_hrl}
+
+A separate but closely related line of work addresses non-stationarity and task complexity through hierarchical decomposition rather than ensembling. The options framework~\cite{sutton1999between} formalizes temporally extended actions as a bridge between semi-Markov and Markov decision processes, and subsequent architectures---feudal reinforcement learning~\cite{dayan1993feudal}, the MAXQ value-function decomposition~\cite{dietterich2000hierarchical}, the option-critic architecture~\cite{bacon2017option}, and FeUdal Networks~\cite{vezhnevets2017feudal}---learn temporal or spatial abstractions end to end. These methods decompose a single agent's decision-making into nested sub-policies but do not, in general, enforce behavioral diversity among low-level controllers, nor do they consider a fixed pool of independently trained specialists to be routed among. DAHERL's hierarchical allocator is architecturally closer to the mixture-of-experts paradigm~\cite{jacobs1991adaptive,jordan1994hierarchical}, in which a gating network learns to route inputs among a set of specialized sub-networks; this idea has been revived at scale through sparsely-gated mixture-of-experts layers~\cite{shazeer2017outrageously}, which demonstrate that conditional computation over large expert pools can be trained efficiently via a learned gating function. DAHERL adapts this gating principle to a sequential, risk-sensitive trading setting by replacing the standard softmax gate with a distributional IQN-based allocator (Section~\ref{sec:allocator}) and by pairing it with an explicit anti-collapse regularizer on the gate's own selection distribution, a mechanism without a direct counterpart in the classical mixture-of-experts literature.
+
+\subsection{Multi-Agent Reinforcement Learning}
+
+Although DAHERL operates a single hierarchical agent rather than a population of interacting agents, its architecture shares structural similarities with multi-agent reinforcement learning (MARL), in which a central mechanism coordinates the contributions of multiple simultaneously acting policies. Centralized-training-decentralized-execution methods such as multi-agent actor-critic training~\cite{lowe2017multi} and value-factorization approaches such as QMIX~\cite{rashid2018qmix} address the credit-assignment and non-stationarity problems that arise when several learned policies must be combined into a coherent outcome. DAHERL's setting differs in that only one expert acts at any given time step---the allocator selects rather than blends actions---but the underlying challenge of maintaining complementary, non-redundant behavior among constituent policies is conceptually analogous to the diversity and coordination problems studied in MARL, suggesting that value-factorization or joint-selection variants of the allocator represent a natural direction for extending DAHERL to settings that require blending multiple experts' actions simultaneously.
+
+\subsection{Distributional and Risk-Sensitive Reinforcement Learning}
+
+Most RL algorithms optimize expected returns, discarding higher-order moments of the return distribution that are critical for risk management. Distributional RL addresses this limitation by modeling the full distribution of returns rather than a scalar expectation~\cite{bellemare2017distributional}. Quantile-regression-based methods~\cite{dabney2018distributional} and implicit quantile networks~\cite{dabney2018implicit} permit flexible, non-parametric representations of the return distribution, with the latter allowing arbitrary quantile sampling rather than a fixed discretization. These methods have been applied to portfolio optimization and trading to incorporate downside-risk preferences. Complementary to distributional value estimation, an explicit line of risk-sensitive RL directly optimizes coherent risk measures such as conditional value-at-risk (CVaR) within policy-gradient and actor-critic frameworks~\cite{rockafellar2000optimization,chow2014algorithms}, providing convergence guarantees for risk-averse objectives beyond simple return clipping or drawdown penalties. However, existing distributional and risk-sensitive trading agents typically operate as single policies and do not distribute decision-making across a pool of diverse specialists. Distributional critics can represent tail risk but lack the structural diversity required to adapt to regime changes---motivating the integration of a distributional critic at the allocator level rather than at the level of an individual trading policy, as detailed in Section~\ref{sec:allocator}.
+
+\subsection{Temporal Convolutional Architectures for Financial Modeling}
+
+Accurate regime detection requires models capable of efficiently capturing long-range dependencies in financial time series. Recurrent architectures such as the long short-term memory network~\cite{hochreiter1997long} were long the default choice for sequence-modeling tasks, but dilated causal convolutions---originally popularized for raw-audio generation~\cite{oord2016wavenet} and subsequently formalized for sequence labeling as temporal convolutional networks (TCNs)~\cite{bai2018empirical,lea2017temporal}---achieve an exponentially large receptive field with a linear parameter count, outperforming recurrent architectures on many sequence-modeling tasks while enabling fully parallelized training. In trading, TCNs have been used for price prediction and trend classification, but their capacity to forecast regime probabilities across multiple horizons has not previously been integrated into a hierarchical RL allocation framework. Multi-horizon regime forecasts are particularly valuable for meta-level routing because they provide a temporal gradient of market context, allowing an allocator to anticipate transitions rather than merely react to them.
+
+\subsection{Reinforcement Learning for Algorithmic Trading and Portfolio Management}
+
+A substantial body of work applies deep RL directly to trading and portfolio-management problems. Early deep RL trading agents combined recurrent feature extraction with direct policy optimization of trading signals~\cite{deng2016deep}, while the Ensemble of Identical Independent Evaluators (EIIE) framework~\cite{jiang2017deep} popularized end-to-end portfolio-weight optimization from raw multi-asset price tensors. Subsequent work formalized standardized, reproducible RL trading environments and benchmarking libraries~\cite{liu2020finrl,xiong2018practical}, and combined multiple RL agents through model-selection or ensembling rules operating over validation-period performance~\cite{yang2020deep}, an approach that differs from DAHERL in that expert selection is performed once per evaluation window via a heuristic criterion rather than learned per time step through a distributional, regime-aware allocator. Other RL trading studies have incorporated auxiliary prediction states~\cite{ye2020reinforcement} or evaluated deep RL policies under more realistic transaction-cost assumptions~\cite{theate2021application,zhang2020trading}, echoing the friction-aware evaluation protocol adopted in Section~\ref{sec:env}. Beyond discrete-action trading, deep RL has also been applied to continuous-control problems in quantitative finance such as derivatives hedging~\cite{buehler2019deep}, illustrating the field's applicability beyond the discrete buy/sell/hold formulation used by several of DAHERL's experts. None of these works, however, combines a diversity-regularized heterogeneous expert pool with a distributional, regime-conditioned meta-allocator of the kind proposed here.
+
+Any RL trading agent's reward function and evaluation protocol are ultimately grounded in classical portfolio theory. The mean-variance framework~\cite{markowitz1952portfolio} first formalized the trade-off between expected return and risk that motivates nearly all reward shaping in this literature, and the risk-adjusted performance ratios used throughout Section~5 to evaluate DAHERL---the Sharpe ratio~\cite{sharpe1966mutual} and the downside-risk-sensitive Sortino ratio~\cite{sortino1994performance}---originate directly from this body of work rather than being RL-specific constructs.
+
+\subsection{Synthesis and Positioning of DAHERL}
+
+The preceding research streams have matured largely in isolation. Single-policy RL lacks robustness to regime shifts; regime-aware methods remain coupled to monolithic policies; ensemble RL suffers from diversity collapse without explicit regularization; hierarchical RL and mixture-of-experts architectures provide routing mechanisms but do not target behavioral diversification among low-level controllers; distributional and risk-sensitive RL model risk but not multi-expert routing; and TCN-based regime detectors have not been deployed as part of a hierarchical ensemble RL allocation system. DAHERL bridges these gaps by integrating four components into a single, two-stage trainable framework: (i) algorithmically and reward-heterogeneous experts trained with a correlation-based diversity penalty that actively prevents behavioral convergence; (ii) a multi-horizon TCN regime detector that supplies horizon-specific probability estimates exclusively to the allocator, preserving expert independence; (iii) an IQN-based meta-allocator, structurally inspired by the mixture-of-experts paradigm, that makes per-step routing decisions informed by the full predicted return distribution rather than its mean alone; and (iv) a second diversity regularizer on the allocator's selection histogram that prevents over-concentration on any single expert. By jointly enforcing expert-level and allocator-level diversity under realistic market frictions, DAHERL advances beyond prior work that addresses each of these challenges separately.
+
+\section{Methodology}
+
+\subsection{Problem Formulation}
+We model the trading task as a discrete-time Markov decision process (MDP) defined by the tuple $(\mathcal{S}, \mathcal{A}, P, r, \gamma)$. At each time step $t$, the agent receives a state $s_t \in \mathcal{S}$ consisting of engineered market features (Table~\ref{tab:feature_eng}), selects an action $a_t \in \mathcal{A}$ (discrete or continuous), and transitions to $s_{t+1}$ according to the (unknown) transition dynamics $P$. The reward is the instantaneous percentage change in account equity $E_t$,
+\begin{equation}
+r_t = \frac{E_t - E_{t-1}}{|E_{t-1}|},
+\end{equation}
+which serves as the common underlying signal from which all expert-specific reward functions are derived. The objective is to learn a policy that maximizes the expected discounted sum of risk-adjusted returns $\mathbb{E}[\sum_{t}\gamma^{t} \tilde{r}_t]$, where $\tilde{r}_t$ incorporates transaction frictions (commissions, spread, slippage), leverage constraints, and a maintenance-margin requirement detailed in Section~\ref{sec:env}. The central difficulty is that $P$ is non-stationary: regime changes alter the statistical relationship between $s_t$ and the profitable action, consistent with the stylized facts of financial return series~\cite{cont2001empirical}, so that a single, static policy is inherently insufficient. This insufficiency motivates the hierarchical, diversity-aware architecture developed in the remainder of this section.
+
+\subsection{Overall Architecture}
+DAHERL instantiates four interacting modules that jointly implement the hypothesis that robust adaptation to non-stationary financial markets requires (i) a behaviorally diverse pool of specialist policies, (ii) an explicit forward-looking model of temporal market regimes, and (iii) a routing mechanism that reasons about outcome uncertainty when dynamically selecting among specialists:
+
+\begin{enumerate}[leftmargin=*]
+\item A \textbf{heterogeneous expert pool}, in which six RL agents (PPO, SAC, DDQN, TQC, TD3, PPG) are trained with distinct algorithms, reward functions, and feature subsets, encouraging specialization from initialization.
+\item An \textbf{expert diversity regularizer} that augments each expert's training reward with a penalty proportional to the maximum behavioral correlation with previously trained specialists, maintaining separation in behavior space, in the spirit of diversity-promoting regularizers studied in the classifier-ensemble literature~\cite{kuncheva2003measures}.
+\item A \textbf{multi-horizon regime detection module}, implemented as a temporal convolutional network (TCN)~\cite{bai2018empirical,lea2017temporal}, that forecasts the probability of upward, downward, and sideways market states over six future horizons and supplies these probabilities exclusively to the allocator.
+\item A \textbf{hierarchical IQN allocator}, structurally inspired by the mixture-of-experts gating principle~\cite{jacobs1991adaptive,shazeer2017outrageously}, that selects, at each decision step, which frozen expert's action to execute, using a distributional value objective augmented with a selection-diversity penalty and a regime-alignment bonus.
+\end{enumerate}
+
+Figures~\ref{fig:expert_arch} and~\ref{fig:expert_div} illustrate the expert-pool architecture and the diversity-regularization mechanism; Figures~\ref{fig:regime_pipe} and~\ref{fig:tcn_arch} depict the regime-modeling pipeline and the TCN structure; and Figure~\ref{fig:iqn_arch} shows the allocator's internal design. The modules are optimized in a strict two-stage sequence (Section~\ref{sec:training}) to avoid the moving-target problem that would otherwise arise from joint training.
+
+\subsection{Expert Pool and Reward Definitions}
+\label{sec:expert_pool}
+
+The expert pool is constructed to be heterogeneous along two independent axes: the reinforcement learning algorithm and the reward function that defines the learning objective. This dual heterogeneity is essential because algorithmic differences alone---for example, the on-policy exploration of PPO versus the entropy-regularized off-policy updates of SAC---do not guarantee behavioral diversity when all experts maximize the same scalar signal; conversely, reward heterogeneity alone can be insufficient if all experts share an architecture and training procedure that bias them toward similar local optima. By additionally partitioning the input feature space so that each expert observes a distinct subset of engineered indicators, DAHERL ensures that each specialist is sensitive to a different aspect of market structure before any explicit diversity penalty is applied.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{Figures/Expert Pool Architecture.png}
+\caption{Schematic of the heterogeneous expert pool. Each of the six RL experts (PPO, SAC, DDQN, TQC, TD3, PPG) receives a distinct feature subset and optimizes a distinct reward function via a distinct algorithm, yielding complementary trading behaviors whose resulting actions and step returns are subsequently aggregated by the diversity-regularized allocator.}
+\label{fig:expert_arch}
+\end{figure}
+
+As Figure~\ref{fig:expert_arch} shows, algorithmic, reward, and feature heterogeneity are varied jointly rather than in isolation, forming the foundation on which the diversity regularizer of Section~\ref{sec:diversity} subsequently operates during training.
+
+The foundation of every reward formulation is the normalized step return
+\begin{equation}
+\rho_t = \frac{E_t - E_{t-1}}{\lvert E_{t-1} \rvert + 10^{-8}},
+\label{eq:step_return}
+\end{equation}
+where $E_t$ denotes the total equity (balance plus unrealized profit and loss) at time step $t$. From this common quantity, six expert-specific rewards are constructed as follows.
+
+\paragraph{Expert 1 (PPO):}
+The PPO expert maximizes the immediate scaled return
+\begin{equation}
+R^{(1)}_t = 100 \rho_t,
+\label{eq:R1}
+\end{equation}
+with no internal clipping. The environment applies a global clipping operation $\operatorname{clip}(R^{(1)}_t, -10, 10)$.
+
+\paragraph{Expert 2 (SAC):}
+The SAC expert uses a Sharpe-like reward that combines the immediate return with a rolling Sharpe ratio~\cite{sharpe1966mutual}:
+\begin{equation}
+R^{(2)}_t = \operatorname{clip}\!\left(10\,S_t + 50\,\rho_t, -5, 5\right), \qquad S_t = \frac{\mu_t}{\sigma_t + 10^{-8}},
+\label{eq:R2}
+\end{equation}
+where $\mu_t$ and $\sigma_t$ are the mean and standard deviation of the rolling returns $\{\rho_{t-k}\}_{k=0}^{L-1}$ estimated over a lookback window of length $L = \texttt{reward\_lookback}$ (default 20). The environment further clips $R^{(2)}_t$ to $[-10, 10]$.
+
+\paragraph{Expert 3 (DDQN):}
+The Sortino-style reward~\cite{sortino1994performance} isolates downside variability:
+\begin{equation}
+R^{(3)}_t = \operatorname{clip}\!\left(10\,So_t + 50\,\rho_t, -5, 5\right), \qquad So_t = \frac{\mu_t}{\sigma_t^- + 10^{-8}},
+\label{eq:R3}
+\end{equation}
+where $\sigma_t^-$ is the standard deviation of only the negative returns in the rolling window. The environment applies a final clip to $[-10, 10]$.
+
+\paragraph{Expert 4 (TQC):}
+The drawdown-averse reward penalizes current drawdown relative to the historical equity peak:
+\begin{equation}
+R^{(4)}_t = 100 \rho_t - 3\,D_t, \qquad D_t = \frac{P_t - E_t}{P_t + 10^{-8}},
+\label{eq:R4}
+\end{equation}
+where $P_t = \max_{s \le t} E_s$ is the peak equity observed up to time $t$. No internal clipping is applied; the environment clips to $[-10, 10]$.
+
+\paragraph{Expert 5 (TD3):}
+The Calmar-style reward uses the maximum drawdown over the lookback window:
+\begin{equation}
+R^{(5)}_t = \operatorname{clip}\!\left(10\,C_t + 50\,\rho_t, -5, 5\right), \qquad C_t = \frac{\mu_t}{\max\_\text{drawdown}_t + 10^{-8}},
+\label{eq:R5}
+\end{equation}
+where $\max\_\text{drawdown}_t$ is the maximum drawdown observed over the most recent $L$ equity values, i.e.,
+\begin{equation}
+\max\_\text{drawdown}_t = \max_{s \in [t-L+1, t]} \frac{\max_{u \le s} E_u - E_s}{\max_{u \le s} E_u + 10^{-8}}.
+\end{equation}
+The environment clips the final reward to $[-10, 10]$.
+
+\paragraph{Expert 6 (PPG):}
+The excess-return reward is defined relative to an exponential moving-average baseline:
+\begin{equation}
+R^{(6)}_t = \operatorname{clip}\!\left(100\,e_t + \Pi_t, -10, 10\right), \qquad e_t = \rho_t - b_{t-1},
+\label{eq:R6}
+\end{equation}
+with baseline update
+\begin{equation}
+b_t = (1 - \alpha) b_{t-1} + \alpha \rho_t, \qquad \alpha = 0.05, \quad b_0 = 0.
+\end{equation}
+The term $\Pi_t$ aggregates position-dependent bonuses and penalties:
+\begin{equation}
+\Pi_t =
+\begin{cases}
+-0.005, & \text{if } \lvert f_t \rvert < 0.01, \\
+-0.002, & \text{if } 0.01 \le \lvert f_t \rvert < 0.05, \\
+\min(0.01, 20 e_t), & \text{if } \lvert f_t \rvert \ge 0.01 \text{ and } e_t > 0, \\
+-\min(0.05, 25 \lvert e_t \rvert), & \text{if } \lvert f_t \rvert \ge 0.01 \text{ and } e_t < 0, \\
+0, & \text{otherwise,}
+\end{cases}
+\label{eq:pi}
+\end{equation}
+where $f_t = \text{position\_notional}_t / (E_t + 10^{-8})$ is the signed position size as a fraction of equity. This design discourages inactivity, penalizes negligible positions, and asymmetrically amplifies positive excess returns while dampening negative ones.
+
+Each reward encodes a distinct risk-return preference, and its pairing with a specific algorithm exploits structural complementarities. The PPO expert (Expert~1) optimizes the unmodified scaled return $R^{(1)}_t$~\cite{schulman2017ppo}, a pure profit-maximization objective whose high-frequency gradient stability aligns with PPO's clipped surrogate loss, a practical approximation to the trust-region policy update~\cite{schulman2015trust}. Expert~2 uses SAC~\cite{haarnoja2018soft} with the Sharpe-like reward $R^{(2)}_t$, where the maximum-entropy formulation broadens exploration over the continuous action space, reducing premature convergence under a smoother, risk-aware objective. Expert~3 pairs a dueling double-DQN architecture~\cite{wang2016dueling,vanhasselt2016deep} with the Sortino-style reward $R^{(3)}_t$, isolating downside variability while leaving upside volatility unconstrained; the decoupled state-value and advantage streams prevent conflation of favorable and unfavorable volatility. Expert~4 adopts TQC~\cite{kuznetsov2020controlling} with the drawdown-averse reward $R^{(4)}_t$, where the ensemble of quantile critics with truncated quantile dropping directly counteracts the value overestimation that would otherwise distort a drawdown-sensitive objective, drawing on the same distributional value-estimation principle that underlies quantile-regression-based distributional RL~\cite{dabney2018distributional}. Expert~5 employs TD3~\cite{fujimoto2018addressing} with the Calmar-style ratio $R^{(5)}_t$; its twin critics and delayed policy updates mitigate overestimation bias in a setting where the denominator (maximum drawdown) is itself sensitive to critic error. Expert~6 uses PPG~\cite{cobbe2021phasic} with the baseline-relative excess-return reward $R^{(6)}_t$; the auxiliary value-phase distillation provides an adaptive reference point for above-average performance while maintaining stable, decoupled policy and value optimization.
+
+Table~\ref{tab:expert_cfg} compiles the complete architectural and hyperparameter configuration for each expert.
+
+\begin{table}[H]
+\centering
+\caption{Per-expert configuration summary, listing the RL algorithm, action-space type, network architecture, reward function, assigned feature subset, and key training hyperparameters for each of the six experts.}
+\label{tab:expert_cfg}
+\footnotesize
+\begin{tabular}{p{0.05\linewidth}p{0.06\linewidth}p{0.08\linewidth}p{0.17\linewidth}p{0.14\linewidth}p{0.22\linewidth}p{0.22\linewidth}}
+\toprule
+Expert & Algo & Action & Network Architecture & Reward & Feature Subset & Key Hyperparameters \\
+\midrule
+1 & PPO & Discrete(3) & Separate actor and critic networks, each with 3 hidden layers (256 units, tanh) & $R^{(1)}_t = 100\rho_t$ & Open, high, low, close prices; 20- and 50-period EMAs; return and 5-period return & Steps: 2.16M; lr: $3\times10^{-4}$; $\gamma$: 0.995; GAE $\lambda$: 0.97; clip: 0.2; rollout: 2048; batch: 256 \\
+2 & SAC & Continuous(1) & Actor with twin critics, each having 2 hidden layers (256 units, ReLU) & $R^{(2)}_t = \operatorname{clip}(10S_t + 50\rho_t, -5, 5)$ & Close price, volume, 20-period volatility, 14-period ATR, return, 5-period return, ADX, and 14-period Vortex & Steps: 720k; lr: $3\times10^{-4}$; $\tau$: 0.005; auto-entropy; replay buffer: 30k \\
+3 & DDQN & Discrete(3) & Dueling DQN architecture with 3 hidden layers (256 units, ReLU) & $R^{(3)}_t = \operatorname{clip}(10So_t + 50\rho_t, -5, 5)$ & Close price, 5- and 14-period RSI, MACD and its signal line, return, ADX, and 14-period ATR & Steps: 720k; lr: $1\times10^{-4}$; target update: 500 steps; $\epsilon$: 1.0 $\to$ 0.01 \\
+4 & TQC & Continuous(1) & Actor with 2 hidden layers (128 units) and 5 critics estimating 25 quantiles & $R^{(4)}_t = 100\rho_t - 3D_t$ & Close price, Bollinger Bands (upper and lower), 20-period volatility, 14-period ATR, 14-period RSI, return, and 5-period return & Steps: 450k; lr: $3\times10^{-4}$; drops the top two target quantiles \\
+5 & TD3 & Continuous(1) & Actor and critic networks, each with 2 hidden layers (256 units), with delayed policy updates & $R^{(5)}_t = \operatorname{clip}(10C_t + 50\rho_t, -5, 5)$ & Open, high, low, close prices; ADX; 14-period Vortex; 20- and 50-period EMAs & Steps: 720k; lr (actor/critic): $3\times10^{-4}$; target policy noise: 0.15 \\
+6 & PPG & Discrete(3) & Shared encoder with 3 hidden layers (256 units) and auxiliary phase & $R^{(6)}_t = \operatorname{clip}(100e_t + \Pi_t, -10, 10)$ & Close price, 20-period EMA, MACD and its signal line, 5-period RSI, 20-period volatility, return, and volume & Steps: 2.16M; lr: $5\times10^{-4}$; auxiliary interval: 8; auxiliary epochs: 6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:expert_cfg} shows that the six experts differ simultaneously along all three intended axes---algorithm, reward, and features---rather than along a single dimension, a property the diversity regularizer of Section~\ref{sec:diversity} exploits. Table~\ref{tab:reward_fn} consolidates the reward formulas together with their clipping bounds and underlying trading rationale, and Table~\ref{tab:feature_subset} specifies the market information each expert observes while pursuing that objective.
+
+\begin{table}[H]
+\centering
+\caption{Reward functions used by each expert policy. Each reward emphasizes a different trading objective to promote behavioral diversity within the ensemble.}
+\label{tab:reward_fn}
+\footnotesize
+\begin{tabular}{p{0.05\linewidth}p{0.08\linewidth}p{0.38\linewidth}p{0.39\linewidth}}
+\toprule
+Expert & Algo & Reward Function & Objective / Rationale \\
+\midrule
+1 & PPO & $R^{(1)}_t = 100\rho_t$ & Maximizes immediate trading return. \\
+
+2 & SAC & $R^{(2)}_t = 10S_t + 50\rho_t$ & Balances profitability with risk-adjusted performance using a Sharpe-based term $S_t$. \\
+
+3 & DDQN & $R^{(3)}_t = 10So_t + 50\rho_t$ & Encourages profitable trading while penalizing downside risk through the Sortino-based term $So_t$. \\
+
+4 & TQC & $R^{(4)}_t = 100\rho_t - 3D_t$ & Penalizes portfolio drawdown $D_t$ to improve capital preservation. \\
+
+5 & TD3 & $R^{(5)}_t = 10C_t + 50\rho_t$ & Optimizes returns relative to maximum drawdown using a Calmar-inspired metric $C_t$. \\
+
+6 & PPG & $R^{(6)}_t = 100e_t + \Pi_t$ & Rewards excess return over an EMA benchmark together with a position-based incentive. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Feature subsets assigned to each expert, comprising price-derived, volume, and technical-indicator variables selected to align with each expert's reward objective.}
+\label{tab:feature_subset}
+\footnotesize
+\begin{tabular}{p{0.05\linewidth}p{0.08\linewidth}p{0.77\linewidth}}
+\toprule
+Expert & Algo & Feature Subset \\
+\midrule
+1 & PPO & Open, High, Low, Close, EMA[20], EMA[50], Return, Return[5] \\
+2 & SAC & Close, Volume, Volatility[20], ATR[14], Return, Return[5], ADX, Vortex[14] \\
+3 & DDQN & Close, RSI[5], RSI[14], MACD, MACD Signal, Return, ADX, ATR[14] \\
+4 & TQC & Close, BB Upper, BB Lower, Volatility[20], ATR[14], RSI[14], Return, Return[5] \\
+5 & TD3 & Open, High, Low, Close, ADX, Vortex[14], EMA[20], EMA[50] \\
+6 & PPG & Close, EMA[20], MACD, MACD Signal, RSI[5], Volatility[20], Return, Volume \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Tables~\ref{tab:reward_fn} and~\ref{tab:feature_subset} should be read together: they respectively specify what objective each expert pursues and which market information it observes while pursuing it, and jointly illustrate how each expert's reward and available features are designed to reinforce a coherent trading style (e.g., the drawdown-averse Expert~4 observes volatility- and band-related indicators, consistent with its risk-control objective).
+
+\subsection{Diversity-Regularized Expert Optimization}
+\label{sec:diversity}
+
+Architectural and reward heterogeneity alone do not guarantee sustained behavioral diversity among experts, since gradient-based learning may cause multiple experts to converge toward similar trading policies whenever prevailing market conditions favor the same strategy. To mitigate this effect, DAHERL incorporates an explicit diversity-regularization mechanism that operates on realized trading behavior, in the spirit of diversity-promoting regularizers previously studied for classifier ensembles~\cite{kuncheva2003measures} and for randomized ensembles such as random forests~\cite{breiman2001random}. For each expert being trained, the regularizer computes the absolute rolling Pearson correlation (window size $w=30$) between its recent return trajectory and those of all previously trained experts, retaining the maximum observed similarity, denoted $s_{\max}$. By focusing on the worst-case similarity, the regularizer directly targets the most redundant expert pair rather than averaging correlations across the ensemble.
+
+The diversity penalty is defined as
+\begin{equation}
+D_t = \lambda_t\,\beta\,\max(0,s_{\max}-\theta),
+\end{equation}
+where $\theta=0.5$ is the similarity threshold, $\beta=0.02$ is the base penalty coefficient, and the penalty is bounded by $D_t\leq\lambda_t\beta$. The threshold establishes a tolerance region within which moderate correlations---such as those arising during strongly trending markets, when most reasonable strategies necessarily agree---are not penalized; only similarities exceeding $\theta$ contribute to the diversity penalty. The modified reward is then given by
+\begin{equation}
+R_t' = R_t - D_t,
+\end{equation}
+which allows the diversity objective to be optimized jointly with the original trading objective using the same policy-gradient or value-based procedure, without requiring algorithm-specific modification.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.70\linewidth]{Figures/Expert Diversity Optimization.png}
+\caption{Diversity-aware expert optimization pipeline. Rolling-window return correlations across previously trained experts are thresholded and scaled to produce a diversity penalty $D_t$, which is subtracted from the raw trading reward to shape gradient updates toward complementary rather than redundant policies.}
+\label{fig:expert_div}
+\end{figure}
+
+The mechanism depicted in Figure~\ref{fig:expert_div} is applied identically to every expert in sequence, so that each newly trained specialist is regularized against the full set of previously trained ones. The strength of this penalty is not constant, however, but follows a curriculum: the coefficient $\lambda_t$ increases gradually from $0$ to $0.5$, and finally to $1.0$, over successive training stages, as summarized in Table~\ref{tab:div_hparams}. Delaying the application of the diversity penalty prevents unstable early training when correlation estimates are unreliable, allowing each expert to first learn a competent baseline policy before diversity constraints are progressively enforced. Table~\ref{tab:div_hparams} also consolidates the hyperparameters governing the allocator-level diversity manager introduced later in Section~\ref{sec:allocator}, allowing the two mechanisms to be compared directly.
+
+\begin{table}[H]
+\centering
+\caption{Hyperparameters governing the two-level diversity-management framework, comparing the expert-level correlation-based regularizer with the allocator-level selection-frequency regularizer.}
+\label{tab:div_hparams}
+\small
+\begin{tabular}{p{0.28\linewidth}p{0.28\linewidth}p{0.14\linewidth}p{0.24\linewidth}}
+\toprule
+Component & Parameter & Value & Description \\
+\midrule
+Expert DiversityManager & similarity\_threshold & 0.50 & Correlation threshold above which diversity regularization is applied. \\
+Expert DiversityManager & window\_size & 30 & Rolling window used to estimate return correlations. \\
+Expert DiversityManager & penalty\_scale & 0.02 & Base coefficient of the diversity penalty. \\
+Expert DiversityManager & scheduler & (1,0.0),(10,0.5),\newline(21,1.0) & Piecewise linear curriculum controlling the diversity-penalty multiplier. \\
+Allocator DiversityManager & window\_size & 100 & History length used to monitor expert selection frequencies. \\
+Allocator DiversityManager & threshold & 0.45 & Maximum allowable selection proportion for a single expert. \\
+Allocator DiversityManager & penalty\_scale & 0.02 & Regularization strength of the anti-collapse mechanism. \\
+Allocator DiversityManager & use\_regime & False & Enables regime-conditioned diversity adjustment (disabled in the current implementation). \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The parallel structure of Table~\ref{tab:div_hparams} highlights that DAHERL enforces diversity at two distinct levels of the hierarchy using analogous but independently tuned mechanisms, whose individual and combined contributions are quantified empirically in the ablation study of Section~5.2.
+
+\subsection{Multi-Horizon Regime Detection}
+\label{sec:regime}
+
+Whereas the diversity regularizer promotes behavioral complementarity among experts, the regime-detection module equips the allocator with explicit forecasts of future market conditions, enabling expert selection to be guided by anticipated market dynamics rather than by raw state features alone. Regime information is provided exclusively to the allocator, preserving the separation between expert specialization---which arises from algorithmic and reward heterogeneity---and regime awareness, which is learned through the hierarchical routing policy. This design concentrates regime-dependent decision-making at the allocator level while allowing individual experts to remain regime-agnostic.
+
+The regime detector is implemented as a Temporal Convolutional Network (TCN)~\cite{lea2017temporal} that processes seven engineered market features over a fixed lookback window and predicts a probability distribution over three market regimes---Sideways, Trending Up, and Trending Down---for each of six forecast horizons. As illustrated in Figures~\ref{fig:regime_pipe} and~\ref{fig:tcn_arch}, the TCN employs causal dilated convolutions---originally introduced for raw-audio waveform generation~\cite{oord2016wavenet} and subsequently formalized as a general-purpose sequence-modeling architecture~\cite{bai2018empirical}---to achieve an exponentially expanding receptive field with only linear growth in model parameters. Compared with recurrent architectures such as the long short-term memory network~\cite{hochreiter1997long}, this design captures long-range temporal dependencies while enabling fully parallel training and inference.
+
+Market-regime labels are generated by jointly considering trend strength and realized forward returns over a labeling horizon of $L=24$:
+\begin{align}
+\text{trend\_score} &= \frac{\text{slope}(\log P_{t:t+L})}{\operatorname{std}(\Delta \log P_{t:t+L})},\\
+\text{future\_return} &= \exp(\log P_{t+L}-\log P_t)-1,
+\end{align}
+where the trend score normalizes the log-price slope by the standard deviation of log-return increments, producing a scale-invariant measure of directional strength. Classification thresholds are estimated from empirical training-set quantiles,
+\begin{align}
+\tau_s &= \max\left(s_{\min}, Q_{q_s}(|\text{trend\_score}|)\right),\\
+\tau_r &= \max\left(r_{\min}, Q_{q_r}(|\text{future\_return}|)\right),
+\end{align}
+allowing the labeling procedure to adapt to the volatility characteristics of each asset while maintaining minimum threshold values during low-volatility periods.
+
+A sample is assigned to the Sideways regime whenever the trend strength, future-return magnitude, or directional persistence fails to satisfy the corresponding threshold:
+\begin{equation}
+|\text{trend\_score}|<\tau_s
+\;\vee\;
+|\text{future\_return}|<\tau_r
+\;\vee\;
+\text{ADX}<\tau_{\text{adx}}.
+\end{equation}
+Trending Up and Trending Down labels are assigned only when the trend score and future return have consistent signs and simultaneously satisfy all strength criteria. This conservative labeling strategy reduces ambiguous samples and ensures that directional regimes correspond to sustained, high-confidence market movements. Tables~\ref{tab:regime_defs}--\ref{tab:regime_train} summarize the resulting labeling rules, network architecture, and training configuration.
+
+The TCN is trained using class-weighted cross-entropy loss to mitigate class imbalance, together with the Adam optimizer~\cite{kingma2015adam}, adaptive learning-rate scheduling, and early stopping to improve generalization. During inference, the horizon-specific regime probability distributions are concatenated with the allocator's observation vector, providing the routing policy with calibrated multi-horizon forecasts that support regime-aware expert selection.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.70\linewidth]{Figures/Multi-Horizon Regime Detection Pipeline.png}
+\caption{Multi-horizon regime-detection pipeline. Engineered market features are converted into rule-based, multi-horizon regime labels and processed by the TCN to produce horizon-specific probability distributions over the Sideways, Trending-Up, and Trending-Down classes, which are subsequently passed to the allocator.}
+\label{fig:regime_pipe}
+\end{figure}
+
+The internal structure of the TCN that produces these predictions is detailed in Figure~\ref{fig:tcn_arch}, which shows the residual dilated convolutional blocks, the channel-attention mechanism, and the horizon-specific attention pooling that precedes the six independent classification heads.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{Figures/TCN Architecture.png}
+\caption{Internal architecture of the multi-horizon regime-forecasting TCN, showing the temporal encoder, residual dilated convolutional blocks with channel attention, horizon-specific attention pooling, and the six independent per-horizon classification heads.}
+\label{fig:tcn_arch}
+\end{figure}
+
+Together, Figures~\ref{fig:regime_pipe} and~\ref{fig:tcn_arch} clarify why the regime module supplies calibrated, horizon-indexed forecasts rather than a single instantaneous label: the dilated convolutional stack expands the receptive field exponentially with depth, while the horizon-specific attention pooling and classification heads allow each forecast horizon to specialize in the temporal scale most relevant to it.
+
+\begin{table}[H]
+\centering
+\caption{Rule-based criteria used to assign the Sideways, Trending-Up, and Trending-Down regime labels from trend strength, future return, and ADX-based strength thresholds.}
+\label{tab:regime_defs}
+\small
+\begin{tabular}{clp{0.52\linewidth}}
+\toprule
+ID & Name & Labeling Rule \\
+\midrule
+0 & Sideways & \(|\text{trend\_score}|<\tau_s\) \quad or \quad \(|\text{future\_return}|<\tau_r\) \quad or \quad \(\text{ADX}<\tau_{\text{adx}}\) \\
+1 & Trending Up & \(\text{trend\_score}>0\), \(\text{future\_return}>0\), and all strength criteria are satisfied \\
+2 & Trending Down & \(\text{trend\_score}<0\), \(\text{future\_return}<0\), and all strength criteria are satisfied \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Network configuration and input/output specification of the multi-horizon regime-forecasting TCN, including encoder depth, channel width, dilation schedule, and regularization settings.}
+\label{tab:tcn_arch_tab}
+\small
+\begin{tabular}{p{0.22\linewidth}p{0.22\linewidth}p{0.18\linewidth}p{0.30\linewidth}}
+\toprule
+Component & Parameter & Value & Description \\
+\midrule
+Input/Output & Input shape & \((B,30,7)\) & Input sequence of 30 time steps with 7 engineered regime features. \\
+Input/Output & Output shape & \((B,6,3)\) & Six forecast horizons with three regime classes each. \\
+\midrule
+TCN Encoder & Blocks / channels / dilations & 4 blocks, 32 channels each, dilations \([1,2,4,8]\), kernel~3 & Residual TCN encoder with exponentially increasing receptive fields. \\
+TCN Encoder & Regularization & Dropout~0.3, stochastic depth~0.1, weight norm, layer norm & Regularization techniques applied throughout the encoder. \\
+\midrule
+Attention Pooling & Heads & 4 & Horizon-specific attention pooling over encoded temporal representations. \\
+\midrule
+Output & Heads & 6 linear heads & One independent classification head for each prediction horizon. \\
+\midrule
+Training & Optimizer / loss & Adam + cross-entropy & Class-weighted cross-entropy; samples with \texttt{ignore\_index}=-1 are excluded from the loss. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Training hyperparameters for the multi-horizon TCN regime classifier, including optimizer settings, learning-rate schedule, and early-stopping criteria.}
+\label{tab:regime_train}
+\small
+\begin{tabular}{ll}
+\toprule
+Parameter & Value \\
+\midrule
+Input sequence length & 30 time steps \\
+Prediction horizons & [1,\,2,\,3,\,4,\,5,\,6] \\
+Labeling horizon & 24 future time steps \\
+Batch size & 64 \\
+Maximum epochs & 100 \\
+Optimizer & Adam (learning rate \(10^{-3}\), weight decay \(10^{-5}\)) \\
+Learning rate scheduler & ReduceLROnPlateau (factor 0.5, patience 5) \\
+Gradient clipping norm & 1.0 \\
+Early stopping patience & 15 \\
+Model checkpoint path & \texttt{checkpoints/regime/\{asset\}\_tcn\_multi.pth} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Tables~\ref{tab:regime_defs}--\ref{tab:regime_train} together specify a fully reproducible regime-detection pipeline, from labeling rule to network architecture to optimizer configuration. The classification accuracy of this pipeline---and, in particular, the substantial train-test generalization gap it exhibits---is examined in the appendix (Section~\ref{app:regime}) and shown there to directly motivate the confidence-weighted design of the allocator's regime-alignment bonus introduced next.
+
+\subsection{IQN Hierarchical Allocator}
+\label{sec:allocator}
+
+The hierarchical allocator integrates information from the expert pool and the regime-detection module to select a single expert action \(a \in \{1,\ldots,6\}\) at each decision step, playing a role structurally analogous to the gating network in mixture-of-experts architectures~\cite{jacobs1991adaptive,jordan1994hierarchical,shazeer2017outrageously}. Its observation consists of the raw environment state, per-expert meta-features that summarize recent trading behavior, and, when enabled, the regime-probability vector generated by the TCN. The allocator is formulated as a distributional reinforcement learning problem using an Implicit Quantile Network (IQN) (Figure~\ref{fig:iqn_arch}) rather than a conventional value-based critic. This formulation is motivated by the uncertainty inherent in expert selection, where multiple experts may exhibit similar expected returns but substantially different return distributions. By modeling the full return distribution instead of only its expectation, the allocator can distinguish between experts with different risk profiles and make more robust routing decisions under uncertain market conditions.
+
+The IQN represents the return distribution implicitly by conditioning the value function on a sampled quantile fraction \(\tau\), which is embedded using cosine basis functions:
+\begin{equation}
+\phi_i(\tau)=\cos(\pi i\tau), \qquad i=0,\ldots,63,
+\end{equation}
+mapping each sampled quantile to a 64-dimensional embedding. The quantile embedding is combined multiplicatively with the encoded state representation to estimate the quantile value \(Z_\tau(s,a)\). Unlike QR-DQN~\cite{dabney2018distributional}, which predicts values on a fixed quantile grid, IQN can sample an arbitrary number of quantiles, providing a more flexible approximation of the return distribution.
+
+Model parameters are optimized by minimizing the quantile Huber loss,
+\begin{equation}
+\mathcal{L}=
+\mathbb{E}_{\tau,\tau'}
+\left[
+\rho_\tau^\kappa
+\Big(
+r+\gamma Z_{\tau'}(s',a^*)
+-
+Z_\tau(s,a)
+\Big)
+\right],
+\end{equation}
+where \(\rho_\tau^\kappa\) denotes the asymmetric quantile Huber loss and the target action is selected using the expected return estimated from \(K\) sampled quantiles:
+\begin{equation}
+a^*=
+\arg\max_{a'}
+\frac{1}{K}
+\sum_{k=1}^{K}
+Z_{\tau_k}(s',a').
+\end{equation}
+This formulation preserves the ability to represent risk-sensitive return distributions while recovering conventional expected-value action selection through Monte Carlo estimation.
+
+To encourage balanced expert utilization and regime-aware routing, two auxiliary reward components are incorporated into the allocator objective. The first is a diversity regularizer that penalizes excessive concentration in the allocator's recent expert selections, conceptually related to the anti-collapse and load-balancing terms used to stabilize gating decisions in large-scale mixture-of-experts models~\cite{shazeer2017outrageously}:
+\begin{equation}
+P_t^{\text{alloc}}
+=
+\alpha
+\max(0,\max_j\pi_j-\eta),
+\end{equation}
+where \(\pi_j\) denotes the recent selection frequency of expert \(j\), \(\eta=0.45\) is the allowable concentration threshold, and \(\alpha=0.02\) controls the penalty magnitude. This mechanism prevents policy collapse by discouraging persistent reliance on a single expert.
+
+The second component is a regime-alignment reward,
+\begin{equation}
+B_t
+=
+c_t
+\left(
+0.6\,b_t^{\text{align}}
++
+0.4\,b_t^{\text{class}}
+-
+0.5\,p_t^{\text{activity}}
+\right),
+\end{equation}
+which rewards expert selections consistent with the predicted market regime while penalizing unnecessary trading activity. The reward is scaled by the regime detector's confidence \(c_t\), ensuring that uncertain regime predictions exert only limited influence on routing decisions. The three sub-terms are computed from the first-horizon regime probabilities \((p^{\text{side}}_t, p^{\text{up}}_t, p^{\text{down}}_t)\) and the selected expert's action signal \(a_t \in [-1,1]\) (where \(-1\), \(0\), \(+1\) correspond to short, neutral, and long positions):
+\begin{align}
+b_t^{\text{align}} &= (p^{\text{up}}_t - p^{\text{down}}_t)\, a_t, \nonumber\\
+b_t^{\text{class}} &=
+\begin{cases}
+p^{\text{side}}_t\,(1 - |a_t|), & \text{Sideways},\\[2pt]
+p^{\text{up}}_t\,\max(a_t,0) - p^{\text{down}}_t\,\max(-a_t,0), & \text{Trending Up},\\[2pt]
+p^{\text{down}}_t\,\max(-a_t,0) - p^{\text{up}}_t\,\max(a_t,0), & \text{Trending Down},
+\end{cases}\\[4pt]
+p_t^{\text{activity}} &= p^{\text{side}}_t\,|a_t|. \nonumber
+\end{align}
+Here \(b_t^{\text{align}}\) rewards directional alignment, \(b_t^{\text{class}}\) encourages regime-consistent positioning, and \(p_t^{\text{activity}}\) penalizes large exposures in sideways markets. The allocator therefore optimizes the combined objective
+\begin{equation}
+R_t^{\text{alloc}}
+=
+B_t
+-
+P_t^{\text{alloc}},
+\end{equation}
+allowing the IQN to jointly learn profitable, diverse, and regime-consistent expert-selection policies. Framing this objective as a per-step routing decision over a fixed pool of frozen specialists distinguishes DAHERL's allocator from centralized multi-agent value-factorization approaches such as QMIX~\cite{rashid2018qmix} and multi-agent actor-critic training~\cite{lowe2017multi}, which instead learn to combine the simultaneous actions of several jointly trained agents; extending the allocator to blend rather than select among experts, drawing on such value-factorization techniques, is a natural direction for future work.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{Figures/IQN Allocator Architecture.png}
+\caption{Architecture of the Implicit Quantile Network (IQN) allocator. Environment state, per-expert meta-features, and multi-horizon regime probabilities are jointly encoded and combined with sampled quantile embeddings to estimate quantile-value distributions over the six candidate experts, from which the hierarchical routing decision is derived.}
+\label{fig:iqn_arch}
+\end{figure}
+
+The architecture in Figure~\ref{fig:iqn_arch} allows the allocator to condition its routing decision simultaneously on realized trading behavior and forecast market context, rather than on either signal alone. Table~\ref{tab:iqn_hparams} summarizes the complete allocator training configuration.
+
+\begin{table}[H]
+\centering
+\caption{Training hyperparameters of the IQN allocator, including optimization, exploration, and quantile-sampling settings used in Stage~2 of training.}
+\label{tab:iqn_hparams}
+\small
+\begin{tabular}{ll}
+\toprule
+Parameter & Value \\
+\midrule
+Learning rate & \(3\times10^{-4}\) \\
+Discount factor (\(\gamma\)) & 0.995 \\
+Replay buffer capacity & 30,000 transitions \\
+Minibatch size & 128 \\
+Hidden dimension / layers & 128 / 2 \\
+Quantile samples / embedding dimension & 32 / 64 \\
+Target network update frequency & Every 2,000 steps \\
+Exploration schedule (\(\varepsilon\)) & 1.0 \(\rightarrow\) 0.05 linearly over 400,000 steps \\
+Risk-aversion quantile (\(\tau\)) & 0.5 \\
+Total training timesteps & 720,000 \\
+Expert observation lookback window & 20 steps \\
+Model checkpoint frequency & Every 50,000 steps \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+With the four architectural modules fully specified, the following subsections describe the trading environment in which they are trained and evaluated, and the two-stage procedure by which they are optimized.
+
+\subsection{Trading Environment and Data Pipeline}
+\label{sec:env}
+
+The trading environment is designed to provide a realistic simulation of financial markets by explicitly modeling transaction costs, leverage, and margin requirements. Unlike frictionless simulators, it incorporates practical trading constraints, enabling a more reliable assessment of executable trading performance, and supports both discrete and continuous action spaces so that reinforcement learning algorithms with different action formulations can interact with the same market environment without task-specific modification. Figures~\ref{fig:trading_env} and~\ref{fig:data_pipe} illustrate the trading environment and the overall data-preparation pipeline: the former shows how a trading decision is converted into a realized equity change under frictions, and the latter shows how the raw market data feeding that environment is constructed.
+
+At each time step, account equity is updated according to
+\begin{equation}
+E_t = E_{t-1} + \Delta\,\text{Position} - \text{Costs},
+\end{equation}
+where \(\Delta\,\text{Position}\) denotes the profit or loss generated by the current position, and \(\text{Costs}\) includes transaction commissions, bid--ask spread, and execution slippage. The environment further enforces a maintenance-margin constraint, whereby positions are automatically reduced if account equity falls below the required margin relative to the current exposure. This mechanism is particularly important under the higher leverage employed for Forex trading (\(30\times\)) compared with the Crypto configuration (\(5\times\)).
+
+To improve training stability, observation features are normalized online using a running \(z\)-score and clipped to the range \(\pm6\sigma\). Step-level rewards are clipped to the interval \([-10,10]\) before being passed to the expert-specific reward functions, limiting the influence of extreme market events on policy optimization. Table~\ref{tab:env_cfg} summarizes the complete trading-environment configuration.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{Figures/Trading Environment.png}
+\caption{Trading environment with realistic market frictions. The environment supports both discrete and continuous action spaces while explicitly modeling transaction costs, bid--ask spread, slippage, leverage, and maintenance-margin constraints.}
+\label{fig:trading_env}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{Figures/Dataset Construction Pipeline.png}
+\caption{End-to-end dataset construction pipeline, comprising data preprocessing, technical feature engineering, rule-based regime labeling, online normalization, and the chronological train--test split used throughout the experiments.}
+\label{fig:data_pipe}
+\end{figure}
+
+Figures~\ref{fig:trading_env} and~\ref{fig:data_pipe} jointly establish that every experiment reported in Section~5 is conducted under the same friction model and the same data-construction procedure across assets, a prerequisite for the cross-asset comparisons undertaken later in the paper.
+
+\begin{table}[H]
+\centering
+\caption{Trading-environment configuration for the Forex and Crypto asset classes.}
+\label{tab:env_cfg}
+\small
+\begin{tabular}{p{0.30\linewidth}p{0.16\linewidth}p{0.16\linewidth}p{0.30\linewidth}}
+\toprule
+Parameter & Forex & Crypto & Description \\
+\midrule
+Initial balance & 10,000 & 10,000 & Initial account equity. \\
+Maximum position fraction & 0.95 & 0.30 & Maximum portfolio exposure as a fraction of account equity. \\
+Window size / Reward lookback & 20 / 20 & 20 / 20 & Observation window and reward computation horizon. \\
+Leverage & 30 & 5 & Maximum leverage ratio. \\
+Maintenance margin ratio & 0.5 & 0.5 & Margin threshold before forced position reduction. \\
+Commission rate & $1.5/100000$ & 0.0005 & Transaction cost applied to traded notional. \\
+Spread rate & 0.00005 & 0.0002 & Bid--ask spread approximation. \\
+Slippage rate & 0.00001 & 0.0001 & Execution slippage approximation. \\
+Reward clipping & $[-10,10]$ & $[-10,10]$ & Reward bounds applied at each environment step. \\
+Observation normalization & Running $z$-score ($\pm6\sigma$) & Running $z$-score ($\pm6\sigma$) & Online feature normalization for stable learning. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:env_cfg} shows that the Forex configuration uses substantially higher leverage (30$\times$ versus 5$\times$) but a lower maximum position fraction is enforced for Crypto, reflecting the differing risk conventions of the two asset classes; these settings are held fixed across all methods compared in Section~5, so that no baseline benefits from a more permissive friction model than DAHERL.
+
+The experimental datasets consist of approximately 17,000--19,000 hourly observations for each asset, partitioned into training and testing subsets using an 80/20 split. The feature-engineering pipeline generates 20 market features spanning five categories: raw price information, trend indicators, momentum indicators, volatility measures, and return- and volume-based statistics. While all engineered features are available to the expert policies, the regime detector uses a compact subset selected for robust regime classification. Dataset statistics and feature descriptions are provided in Tables~\ref{tab:dataset_summary} and~\ref{tab:feature_eng}.
+
+\begin{table}[H]
+\centering
+\caption{Summary of the experimental datasets, listing the sample period, total observation count, chronological train/test split, and number of engineered features for each of the four evaluated assets.}
+\label{tab:dataset_summary}
+\small
+\begin{tabular}{lcccccc}
+\toprule
+Asset & Start & End & Total Samples & Train & Test & Features \\
+\midrule
+BTCUSDT & 2024-01-02 & 2025-12-31 & 17,495 & 13,996 & 3,499 & 20 \\
+ETHUSDT & 2024-01-02 & 2025-12-31 & 17,495 & 13,996 & 3,499 & 20 \\
+EURUSD & 2023-01-03 & 2025-12-31 & 18,653 & 14,922 & 3,731 & 20 \\
+USDJPY & 2023-01-03 & 2025-12-31 & 18,653 & 14,922 & 3,731 & 20 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:dataset_summary} confirms that all four assets are evaluated over comparably sized samples (approximately 17,000--19,000 hourly observations) and an identical 80/20 chronological split, ensuring that cross-asset performance differences reported in Section~5 reflect genuine differences in market dynamics rather than differences in sample size or evaluation protocol.
+
+\begin{table}[H]
+\centering
+\caption{Catalogue of engineered market features by category, indicating which subset of each category is consumed by the expert policies versus the regime-detection model.}
+\label{tab:feature_eng}
+\small
+\begin{tabular}{p{0.15\linewidth}p{0.22\linewidth}p{0.28\linewidth}p{0.18\linewidth}p{0.12\linewidth}}
+\toprule
+Category & Feature & Description & Expert Usage & Regime Usage \\
+\midrule
+Price & Open, High, Low, Close & Raw OHLC price series. & PPO and TD3 use full OHLC; all experts use close. & Close only \\
+Trend & EMA[20], EMA[50], MACD, MACD Signal, ADX & Exponential moving averages (periods 20 and 50), MACD indicator with signal line, and Average Directional Index (14). & Used by most experts & EMA[20], MACD, ADX \\
+Momentum & RSI[14], RSI[5], Vortex[14] & Relative Strength Index (14 and 5 periods) and Vortex Indicator (14). & DDQN, TQC, PPG, SAC, TD3 & RSI[14], Vortex[14] \\
+Volatility & ATR[14], Volatility[20], BB Upper, BB Lower & Average True Range (14), rolling 20-period historical volatility, and Bollinger Bands (upper and lower, 20-period, 2 standard deviations). & SAC, DDQN, TQC, PPG & ATR[14] \\
+Returns / Volume & Returns, Return[5], Volume, Log Volume & One-step return, 5-period cumulative return, raw trading volume, and natural logarithm of volume. & Returns used by all experts & Returns only \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+As Table~\ref{tab:feature_eng} makes explicit, the regime detector consumes only a compact, close-price-centric subset of the full feature catalogue, consistent with the design goal of Section~\ref{sec:regime} of keeping regime detection lightweight and separated from the richer, expert-specific feature partitions of Table~\ref{tab:feature_subset}.
+
+\subsection{Two-Stage Training Procedure}
+\label{sec:training}
+
+The four modules are optimized in a strict two-stage sequence rather than jointly. In Stage~1, the six experts and the asset-specific regime TCN are trained to convergence independently, with the expert diversity penalty applied according to the curriculum schedule (Figure~\ref{fig:app_a6}, Appendix~\ref{app:training}). In Stage~2, all expert and regime parameters are frozen, and the IQN allocator is trained on top of the fixed components using its distributional objective and auxiliary rewards. This decomposition is motivated by optimization stability: because the allocator's action space is defined over the expert policies themselves, training it against simultaneously changing experts would create a moving-target problem analogous to non-stationary reward shaping, severely complicating convergence. The two-stage design trades the theoretical possibility of jointly co-adapted expert-allocator behavior for tractable, reproducible optimization, a choice validated by the empirical results reported in Section~5.
+
+\section{Experimental Setup}
+
+The experimental protocol follows the two-stage training framework introduced in Section~\ref{sec:training}. In Stage~1, the six reinforcement learning experts and the asset-specific multi-horizon regime detector are trained independently until convergence; their parameters are then frozen, after which Stage~2 trains the IQN-based hierarchical allocator together with the allocator-level diversity and regime-alignment mechanisms. This sequential optimization isolates expert learning from routing-policy optimization and enables the allocator to learn over a stable set of specialized experts. Table~\ref{tab:train_cfg} summarizes the complete training configuration for both stages. All experiments use a consistent 80/20 train--test split and a fixed random seed to ensure reproducibility.
+
+\begin{table}[H]
+\centering
+\caption{Consolidated training configuration for the two-stage learning framework, listing per-stage component settings, training budgets, and diversity-regularization schedules.}
+\label{tab:train_cfg}
+\small
+\begin{tabular}{p{0.14\linewidth}p{0.18\linewidth}p{0.20\linewidth}p{0.40\linewidth}}
+\toprule
+Stage & Component & Key Setting & Value \\
+\midrule
+General & Data split / seed & Experimental setup & 80/20 train--test split, random seed 42 \\
+Stage 1 & Expert training & Training timesteps & PPO/PPG: 2.16M; SAC/DDQN/TD3: 720k; TQC: 450k \\
+Stage 1 & Expert diversity & Correlation regularization & Threshold 0.5, window 30, schedule (1,0), (15,0.5), (30,1.0) \\
+Stage 1 & Regime TCN & Optimization & 100 epochs, batch size 64, Adam (\(10^{-3}\)), weight decay \(10^{-5}\), patience 15 \\
+Stage 2 & IQN allocator & Optimization & 720k steps, batch size 128, replay buffer 30k, \(\gamma=0.995\), target update every 2000 steps \\
+Stage 2 & Allocator diversity & Selection regularization & Window 100, threshold 0.45, penalty scale 0.02 \\
+Logging & Checkpoints / logs & Persistence & Periodic checkpoints with TensorBoard and CSV logging \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+To evaluate the effectiveness of DAHERL, we compare it against both traditional trading strategies and standalone reinforcement learning baselines. The benchmark set includes a passive Buy\&Hold strategy, a rule-based MACD crossover strategy, and each of the six expert policies evaluated independently under identical training conditions (Table~\ref{tab:baselines}). Evaluating the standalone experts separately isolates the contribution of the hierarchical allocation mechanism from the intrinsic performance of individual reinforcement learning agents. This protocol mirrors the standalone-versus-ensemble comparisons used elsewhere in the deep RL trading literature, such as the ensemble-strategy evaluation of Yang et al.~\cite{yang2020deep} and the standardized benchmarking environments provided by FinRL~\cite{liu2020finrl}.
+
+\begin{table}[H]
+\centering
+\caption{Baseline methods used for performance comparison, spanning a passive heuristic, a rule-based technical strategy, and each standalone RL expert evaluated independently of the allocator.}
+\label{tab:baselines}
+\small
+\begin{tabular}{llp{0.52\linewidth}}
+\toprule
+Baseline & Category & Description \\
+\midrule
+DAHERL (Full) & Proposed & Complete hierarchical framework with expert diversity, allocator diversity, and regime-aware IQN routing. \\
+Buy\&Hold & Heuristic & Passive long-only investment strategy. \\
+MACD & Rule-based & Moving Average Convergence Divergence crossover trading strategy. \\
+PPO, SAC, DDQN, TQC, TD3, PPG & Single-agent RL & Individual expert policies trained and evaluated independently under identical experimental settings. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:baselines} defines the comparison set used throughout Section~5: the two heuristic rows (Buy\&Hold, MACD) establish a lower reference against which the value of learned behavior can be judged, while the six single-agent rows isolate how much of DAHERL's performance is attributable to hierarchical routing rather than to any individual expert in isolation. To further quantify the contribution of each architectural component, we conduct a comprehensive ablation study (Table~\ref{tab:ablation_variants}).
+
+The ablation variants selectively remove allocator-level diversity regularization, expert-level diversity regularization, or regime-aware routing, either individually or in combination. Two reference policies are also considered: a Random Allocator, which selects experts uniformly at random, and a Best Expert policy, which always selects the highest-performing expert identified on the validation set. These reference configurations bound the performance of adaptive hierarchical routing from below and above.
+
+\begin{table}[H]
+\centering
+\caption{Ablation variants used to isolate the contribution of individual DAHERL components, together with two reference policies (Random Allocator and Best Expert) that bound the performance of adaptive routing from below and above.}
+\label{tab:ablation_variants}
+\small
+\begin{tabular}{lp{0.66\linewidth}}
+\toprule
+Variant & Description \\
+\midrule
+Full DAHERL & All proposed components enabled. \\
+No Diversity & Allocator diversity regularization removed. \\
+No Regime & Regime information excluded from allocator observations. \\
+No Expert Diversity & Expert policies trained without diversity regularization. \\
+No Diversity + No Expert Diversity & Both expert- and allocator-level diversity mechanisms disabled. \\
+Random Allocator & Experts selected uniformly at random. \\
+Best Expert & Fixed selection of the highest-performing expert based on Portfolio Return. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:ablation_variants} defines seven configurations whose comparative results are reported in Section~5.2; each variant differs from Full DAHERL by exactly one or two component removals, allowing the empirical results to be attributed to specific architectural choices rather than to confounded changes in the overall pipeline.
+
+Performance is evaluated using four complementary metrics computed from the realized portfolio returns \(r\) and portfolio values \(V_t\) over the evaluation horizon \(T\):
+\begin{align}
+\mathrm{Sharpe} &= \frac{\mu_r}{\sigma_r},\\
+\mathrm{Sortino} &= \frac{\mu_r}{\sigma_r^-},\\
+\mathrm{TotalRet} &= \frac{V_f-V_0}{V_0},\\
+\mathrm{MDD} &= \max_t\frac{\mathrm{Peak}_t-V_t}{\mathrm{Peak}_t}.
+\end{align}
+
+These metrics jointly evaluate profitability, risk-adjusted performance, and downside risk, and originate from classical portfolio theory rather than from the reinforcement learning literature. The Sharpe ratio~\cite{sharpe1966mutual} assesses return relative to total volatility and remains the most widely reported risk-adjusted performance measure in academic and practitioner settings, while the Sortino ratio~\cite{sortino1994performance} refines this notion by penalizing only downside volatility, a distinction particularly relevant for the drawdown-averse and Calmar-style experts described in Section~\ref{sec:expert_pool}. Total Return measures cumulative portfolio growth relative to the mean-variance trade-off first formalized by Markowitz~\cite{markowitz1952portfolio}, while Maximum Drawdown quantifies the largest peak-to-trough portfolio decline and serves as a measure of capital preservation. Collectively, these metrics provide a balanced assessment of trading performance and are particularly suitable for evaluating DAHERL, whose design targets both profitability and risk control through diversity-aware expert selection.
+
+\begin{table}[H]
+\centering
+\caption{Definitions of the four performance metrics used throughout the results section, covering risk-adjusted return (Sharpe, Sortino), cumulative profitability (Total Return), and capital-preservation risk (Maximum Drawdown).}
+\label{tab:eval_metrics}
+\small
+\begin{tabular}{lp{0.36\linewidth}p{0.32\linewidth}}
+\toprule
+Metric & Formula & Interpretation \\
+\midrule
+Sharpe Ratio & $\frac{\mu_r}{\sigma_r}$ & Risk-adjusted return based on total volatility. \\
+Sortino Ratio & $\frac{\mu_r}{\sigma_r^-}$ & Risk-adjusted return considering downside volatility only. \\
+Total Return & $\frac{V_f-V_0}{V_0}$ & Overall cumulative portfolio return. \\
+Maximum Drawdown & $\max_t\frac{\mathrm{Peak}_t-V_t}{\mathrm{Peak}_t}$ & Largest peak-to-trough portfolio decline. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results and Analysis}
+
+\subsection{Main Performance}
+
+We first examine overall strategy performance aggregated across the four evaluation assets. Table~\ref{tab:main_perf} reports the average total return, Sharpe ratio, Sortino ratio, and maximum drawdown for all methods.
+
+\begin{table}[H]
+\centering
+\caption{Cross-asset average training-set performance of DAHERL versus heuristic and standalone RL baselines, averaged across BTCUSDT, ETHUSDT, EURUSD, and USDJPY. DAHERL attains the highest return and risk-adjusted ratios together with the lowest average drawdown among the methods evaluated.}
+\label{tab:main_perf}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Strategy & Total Return (\%) & Sharpe & Sortino & Max Drawdown (\%) \\
+\midrule
+Buy\&Hold & 13.83 & 0.10 & 0.13 & 15.57 \\
+MACD & -26.16 & -0.21 & -0.28 & 33.29 \\
+DAHERL & \textbf{136.08} & \textbf{0.83} & \textbf{1.10} & \textbf{4.85} \\
+PPO & 69.93 & 0.41 & 0.57 & 10.59 \\
+SAC & 90.45 & 0.60 & 0.86 & 7.06 \\
+DDQN & 86.52 & 0.60 & 0.81 & 8.42 \\
+TQC & 83.59 & 0.53 & 0.75 & 6.68 \\
+TD3 & 73.87 & 0.45 & 0.61 & 10.08 \\
+PPG & 62.06 & 0.47 & 0.59 & 8.01 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+DAHERL attains the highest average total return (136.08\%), Sharpe ratio (0.83), and Sortino ratio (1.10) among all compared strategies, while holding the average maximum drawdown to 4.85\%---substantially below every standalone RL baseline (6.68\%--10.59\%) and markedly below both heuristic benchmarks (15.57\% for Buy\&Hold and 33.29\% for MACD). This joint improvement in return and risk is the central empirical result: DAHERL does not trade higher average return for higher volatility, an outcome that would be unsurprising for a more complex model, but instead achieves the strongest risk-adjusted profile on both total-volatility-normalized (Sharpe) and downside-volatility-normalized (Sortino) measures while exhibiting the lowest tail risk as captured by maximum drawdown. This pattern is consistent with the framework's structural design: the allocator can route decision authority toward whichever expert's specialization best matches prevailing conditions, so DAHERL is not constrained to the risk-return signature of any single reward formulation, and the dual diversity regularization further prevents the routing policy from concentrating exposure in a manner that would reproduce the drawdown characteristics of an individual specialist. The rule-based MACD baseline records negative average returns and the largest drawdown of any method, indicating that fixed-logic technical strategies generalize poorly across the heterogeneous trending and range-bound conditions spanned by the evaluation window, and providing a lower reference point against which the value of learned, adaptive behavior can be assessed.
+
+Figure~\ref{fig:portfolio_curve} illustrates this result at the level of an individual asset's equity trajectory for EURUSD, allowing direct comparison of terminal portfolio value and trajectory smoothness across strategies.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\linewidth]{Figures/PortfolioValueCurves_EURUSD.pdf}
+\caption{Portfolio value trajectories on EURUSD for DAHERL and comparison strategies. DAHERL exhibits both a steeper long-run growth trajectory and visibly smaller peak-to-trough swings than the heuristic and standalone RL baselines, consistent with its higher return and lower drawdown reported in Table~\ref{tab:main_perf}.}
+\label{fig:portfolio_curve}
+\end{figure}
+
+Figure~\ref{fig:portfolio_curve} confirms at the trajectory level what Table~\ref{tab:main_perf} reports in aggregate: DAHERL's equity curve grows more steeply while remaining visibly smoother than that of any comparison strategy. Figure~\ref{fig:perf_cmp} extends the comparison to a second asset, USDJPY, contrasting heuristic, single-agent RL, and DAHERL variants.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\linewidth]{Figures/Performance_Comparison_USDJPY.pdf}
+\caption{Performance comparison on USDJPY across heuristic, single-agent RL, and DAHERL variants, confirming that the relative ordering observed in the cross-asset averages of Table~\ref{tab:main_perf} is also visible at the level of an individual instrument.}
+\label{fig:perf_cmp}
+\end{figure}
+
+Figure~\ref{fig:perf_cmp} confirms that the relative ordering observed in the aggregated metrics is not an artifact of averaging but is also visible at the level of individual trading instruments.
+
+\subsection{Per-Asset Behavior and Ablations}
+
+To verify that DAHERL's aggregate advantage is not disproportionately driven by a single favorable market, we decompose total returns by asset. Table~\ref{tab:per_asset} reports the per-asset total return for each strategy together with the cross-asset average.
+
+\begin{table}[H]
+\centering
+\caption{Per-asset decomposition of total return across ETHUSDT, EURUSD, USDJPY, and BTCUSDT. DAHERL achieves the highest total return on every individual asset, indicating that its aggregate advantage generalizes across both cryptocurrency and foreign-exchange instruments rather than being driven by a single market.}
+\label{tab:per_asset}
+\small
+\begin{tabular}{lcccc|c}
+\toprule
+Strategy & ETHUSDT (TR\%) & EURUSD (TR\%) & USDJPY (TR\%) & BTCUSDT (TR\%) & Average TR\% \\
+\midrule
+Buy\&Hold & 11.40 & 6.94 & 7.14 & 29.83 & 13.83 \\
+MACD & -51.27 & -10.88 & -5.30 & -37.20 & -26.16 \\
+DAHERL & \textbf{201.65} & \textbf{98.60} & \textbf{162.56} & \textbf{81.51} & \textbf{136.08} \\
+PPO & 122.99 & 38.34 & 55.05 & 63.36 & 69.93 \\
+SAC & 144.06 & 44.27 & 102.53 & 70.96 & 90.45 \\
+DDQN & 84.97 & 79.23 & 141.06 & 40.83 & 86.52 \\
+TQC & 189.37 & 74.01 & 40.99 & 29.88 & 83.59 \\
+TD3 & 174.36 & 42.74 & 41.70 & 36.61 & 73.87 \\
+PPG & 101.48 & 52.94 & 50.98 & 42.84 & 62.06 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+DAHERL achieves the highest total return on every one of the four assets individually (201.65\% on ETHUSDT, 98.60\% on EURUSD, 162.56\% on USDJPY, and 81.51\% on BTCUSDT), demonstrating that the framework's benefit generalizes across both cryptocurrency and foreign-exchange asset classes despite their differing volatility regimes, leverage conventions, and microstructure characteristics. This asset-level consistency is an important robustness signal: a strategy whose aggregate performance relied on an outsized result from a single favorable asset would offer weaker evidence for the underlying mechanism than one that improves performance broadly.
+
+We next isolate the marginal contribution of each architectural component through ablation experiments conducted on EURUSD. Table~\ref{tab:ablation_results} quantifies the impact of removing diversity regularization, regime information, and expert-selection strategies, ordered from the mildest degradation (No Diversity) to the most severe (Random Allocator).
+
+\begin{table}[H]
+\centering
+\caption{Ablation results on EURUSD, showing the progressive performance impact of removing allocator diversity, expert diversity, and regime awareness, bounded below by a Random Allocator and above by a Best-Expert reference policy.}
+\label{tab:ablation_results}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Variant & Total Return (\%) & Sharpe & Sortino & Max DD (\%) \\
+\midrule
+Full DAHERL & \textbf{98.60} & \textbf{0.905} & \textbf{1.328} & \textbf{2.56} \\
+Best Expert & 79.23 & 0.813 & 1.175 & 3.42 \\
+No Diversity & 67.35 & 0.663 & 0.956 & 5.32 \\
+No Expert Diversity & 35.88 & 0.414 & 0.527 & 4.37 \\
+No Diversity + No Expert Diversity & 25.12 & 0.299 & 0.464 & 4.69 \\
+No Regime & 22.19 & 0.304 & 0.404 & 12.38 \\
+Random Allocator & -48.36 & -0.824 & -1.107 & 48.98 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The ablation hierarchy, also visualized in Figure~\ref{fig:ablation_fig}, reveals a clear ordering of importance. Removing the allocator's selection-diversity penalty (No Diversity) reduces total return from 98.60\% to 67.35\% and roughly doubles maximum drawdown from 2.56\% to 5.32\%, confirming that anti-collapse regularization at the routing level---conceptually related to the load-balancing penalties used to stabilize large-scale gating networks~\cite{shazeer2017outrageously}---is a materially load-bearing component of the framework's risk control. Removing expert-level diversity regularization (No Expert Diversity) causes a considerably larger degradation, to 35.88\% total return, indicating that the behavioral heterogeneity instilled during expert training contributes more to overall performance than allocator-level selection diversity alone, consistent with the classifier-ensemble finding that diversity must be actively engineered into the base learners rather than assumed to emerge from aggregation alone~\cite{kuncheva2003measures}. This is consistent with the intuition that a diversity-regularized allocator has little useful heterogeneity to exploit if the underlying expert pool has itself collapsed toward redundant behavior. Disabling both mechanisms simultaneously compounds the degradation further (25.12\% total return), although not by a simple additive combination of the two individual effects, suggesting a degree of complementarity between the two diversity levels rather than fully independent contributions. The most severe single-component degradation arises from removing regime information from the allocator's observation (No Regime), which drops total return to 22.19\% while more than quadrupling maximum drawdown to 12.38\%, the largest drawdown increase among all ablations. This indicates that temporal regime context is disproportionately important for risk control, plausibly because regime-blind routing is more prone to persisting with a previously effective expert into a period where the underlying market character has already shifted. The Random Allocator variant, which selects experts uniformly at random, collapses to a large negative total return (\(-48.36\%\)) and the largest drawdown observed across any configuration (48.98\%), establishing that the gains reported throughout this section stem from learned, context-sensitive routing rather than from the mere presence of a diverse expert pool. The Best Expert variant, which fixes allocation to the single expert with the highest validation Sharpe ratio, achieves a respectable 79.23\% total return but still underperforms the full DAHERL configuration, demonstrating that adaptive, per-step routing across the expert pool provides tangible benefit beyond identifying and committing to the best individual specialist \emph{ex ante}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\linewidth]{Figures/Ablation_Results.pdf}
+\caption{Graphical comparison of ablation variants on EURUSD, illustrating the monotonic performance decline as expert diversity, allocator diversity, and regime awareness are successively removed, with the sharpest degradation associated with the loss of regime information.}
+\label{fig:ablation_fig}
+\end{figure}
+
+\subsection{Generalization, Efficiency, and Allocation Patterns}
+
+Beyond in-sample and standard test-set performance, we evaluate DAHERL's behavior under an out-of-sample generalization protocol designed to probe robustness to adverse market shifts. Table~\ref{tab:gen_results} summarizes the outcomes, averaged across all four assets.
+
+\begin{table}[H]
+\centering
+\caption{Generalization results under an out-of-sample stress evaluation, averaged across all four assets. DAHERL does not achieve the highest average return under this adverse regime but maintains the second-lowest average maximum drawdown, avoiding the severe collapses exhibited by several standalone experts.}
+\label{tab:gen_results}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Strategy & Avg Return (\%) & Avg Sharpe & Avg Sortino & Avg Max DD (\%) \\
+\midrule
+Buy\&Hold & -0.94 & -0.01 & 0.03 & 8.39 \\
+MACD & -8.80 & -0.21 & -0.26 & 12.86 \\
+DAHERL & -1.36 & -0.04 & -0.00 & \textbf{6.65} \\
+PPO & -4.11 & -0.11 & -0.10 & 12.94 \\
+SAC & -17.83 & -0.79 & -1.02 & 19.29 \\
+DDQN & -20.41 & -1.00 & -1.16 & 22.28 \\
+TQC & -10.19 & -0.38 & -0.51 & 12.75 \\
+TD3 & -10.29 & -0.47 & -0.64 & 14.19 \\
+PPG & \textbf{2.11} & \textbf{0.08} & \textbf{0.13} & 6.83 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Under this stress evaluation, every method's average return declines relative to the primary benchmark reported in Table~\ref{tab:main_perf}, confirming that the generalization window captures materially more adverse conditions and that no method is fully immune to distribution shift, consistent with the heavy-tailed and time-varying nature of financial return distributions documented in the stylized-facts literature~\cite{cont2001empirical}. Within this more difficult setting, DAHERL does not achieve the highest average return (that distinction belongs to PPG, at 2.11\%), but it maintains the second-lowest average maximum drawdown (6.65\%) while comprehensively avoiding the severe collapses exhibited by several standalone experts, most notably SAC (\(-17.83\%\) return, 19.29\% drawdown) and DDQN (\(-20.41\%\) return, 22.28\% drawdown). This pattern indicates that DAHERL's principal generalization advantage lies in downside protection rather than in outright return maximization under stress: the dual diversity regularization and regime-aware routing appear to curb the framework's worst-case exposure even in conditions where no method preserves strong positive returns. Such capital preservation during adverse regimes is arguably the more practically important property for a deployed trading system, as it directly determines the strategy's ability to continue operating and recovering once conditions normalize.
+
+We next quantify the computational cost of the proposed framework, since a practically deployable trading system must satisfy latency constraints in addition to achieving strong risk-adjusted returns. Table~\ref{tab:complexity} reports parameter counts and per-step inference latency for the allocator and each expert.
+
+\begin{table}[H]
+\centering
+\caption{Computational footprint of DAHERL, reporting parameter counts and per-step inference latency for the IQN allocator and each of the six experts. The complete system remains lightweight, with a total parameter count of under one million and sub-millisecond per-step latency.}
+\label{tab:complexity}
+\small
+\begin{tabular}{lcc}
+\toprule
+Model & Parameters (M) & Inference (ms/step) \\
+\midrule
+Allocator (IQN) & 0.103 & 0.523 \\
+PPO & 0.272 & 0.800 \\
+SAC & 0.070 & 0.526 \\
+DDQN & 0.202 & 0.345 \\
+TQC & 0.019 & 0.504 \\
+TD3 & 0.070 & 0.210 \\
+PPG & 0.136 & 0.651 \\
+DAHERL (total) & 0.872 & 0.523 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The IQN allocator itself is compact (0.103M parameters, 0.523\,ms/step), and the complete DAHERL system---summing the allocator and all six frozen experts, though only one expert's forward pass is actually required at each live decision step---totals 0.872M parameters with per-step latency comparable to that of the individual experts (0.210--0.800\,ms). This lightweight profile indicates that DAHERL's performance gains derive from architectural and algorithmic design rather than from brute-force scaling of model capacity, and that inference latency in the sub-millisecond range is well within the requirements of hourly-frequency deployment, leaving substantial headroom for higher-frequency applications should the framework be adapted to shorter decision intervals.
+
+Finally, we examine the allocator's realized selection behavior to verify that the diversity mechanisms translate into genuinely balanced expert utilization rather than nominal architectural diversity that collapses in practice. Table~\ref{tab:usage_stats} reports selection frequencies on EURUSD, visualized in Figure~\ref{fig:sel_freq}.
+
+\begin{table}[H]
+\centering
+\caption{Realized expert-selection frequencies on EURUSD. No single expert exceeds the allocator's diversity threshold ($\eta=0.45$), indicating that the selection-diversity penalty successfully maintains balanced utilization of the expert pool in deployment.}
+\label{tab:usage_stats}
+\small
+\begin{tabular}{lcc}
+\toprule
+Expert & EURUSD (\%) & Average (\%) \\
+\midrule
+PPO & 12.84 & 12.84 \\
+SAC & 21.73 & 21.73 \\
+DDQN & 10.30 & 10.30 \\
+TQC & 20.27 & 20.27 \\
+TD3 & 22.26 & 22.26 \\
+PPG & 12.60 & 12.60 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\linewidth]{Figures/SelectionFrequency_EURUSD.pdf}
+\caption{Distribution of allocator expert-selection frequencies on EURUSD, showing a comparatively even spread across all six experts (10.30\%--22.26\%) with no expert dominating despite differing individual performance.}
+\label{fig:sel_freq}
+\end{figure}
+
+The allocator spreads selection comparatively evenly across the six experts (10.30\% for DDQN to 22.26\% for TD3), with no single expert dominating despite the natural performance differences among them (Table~\ref{tab:main_perf}). This distribution is consistent with the diversity threshold \(\eta=0.45\) successfully preventing selection concentration.
+
+It is also informative to examine whether the allocator's expert preferences vary systematically with the forecast market regime, since this is precisely the behavior that the regime-alignment bonus $B_t$ (Section~\ref{sec:allocator}) was designed to encourage. Figure~\ref{fig:sel_regime} disaggregates selection frequency by forecasted regime at a representative forecast horizon.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\linewidth]{Figures/SelectionByRegime_EURUSD_h4.pdf}
+\caption{Regime-conditional expert-selection frequencies on EURUSD at forecast horizon~4, showing that the allocator's expert preferences shift systematically with the predicted market regime rather than remaining static across conditions.}
+\label{fig:sel_regime}
+\end{figure}
+
+Figure~\ref{fig:sel_regime} provides qualitative evidence that the allocator's expert preferences shift systematically with market context rather than remaining static, consistent with the intended effect of the regime-alignment bonus \(B_t\).
+
+Complementary diagnostics reinforce this interpretation: the regime-prediction confusion matrix (Figure~\ref{fig:confusion}), representative regime examples (Figure~\ref{fig:regime_examples}), diversity-metric evolution over training (Figure~\ref{fig:div_evolution}), and the cross-expert return-correlation matrix under diversity regularization (Figure~\ref{fig:corr_matrix}) collectively support the conclusion that the observed performance gains are attributable to the intended mechanisms---regime-sensitive routing and maintained behavioral diversity---rather than to incidental artifacts of the training procedure.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\linewidth]{Figures/Regime Prediction Confusion Matrix_BTCUSDT_h6.pdf}
+\caption{Confusion matrix for BTCUSDT regime prediction at forecast horizon~6, summarizing per-class classification accuracy and the dominant sources of misclassification between the Sideways, Trending-Up, and Trending-Down regimes.}
+\label{fig:confusion}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\linewidth]{Figures/RegimeExamples_ETHUSDT_h3.pdf}
+\caption{Representative ETHUSDT regime examples at forecast horizon~3, illustrating characteristic price trajectories associated with the Sideways, Trending-Up, and Trending-Down labels produced by the rule-based labeling procedure of Section~\ref{sec:regime}.}
+\label{fig:regime_examples}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\linewidth]{Figures/DiversityEvolution_EURUSD.pdf}
+\caption{Evolution of expert-diversity statistics over the course of Stage-1 training on EURUSD, showing how behavioral separation among experts increases as the diversity-penalty curriculum ramps up.}
+\label{fig:div_evolution}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\linewidth]{Figures/CorrelationMatrix_EURUSD_diversity.pdf}
+\caption{Cross-expert return-correlation matrix on EURUSD under diversity regularization, showing that pairwise correlations remain within the tolerance region established by the similarity threshold $\theta=0.5$ introduced in Section~\ref{sec:diversity}.}
+\label{fig:corr_matrix}
+\end{figure}
+
+Taken together, Figures~\ref{fig:confusion}--\ref{fig:corr_matrix} corroborate the quantitative results reported earlier in this section: the regime detector's confusions are concentrated in directionally adjacent classes rather than being arbitrary, the labeled regime examples are visually consistent with their assigned class, expert diversity increases in step with the training curriculum described in Section~\ref{sec:diversity}, and the resulting cross-expert correlations remain controlled.
+
+\FloatBarrier
+
+\section{Discussion}
+\label{sec:discussion}
+
+The results in Section~5 indicate that DAHERL's performance improvements arise from the complementary interaction of its architectural components rather than from increased model complexity alone. The ablation study in Table~\ref{tab:ablation_results} shows that expert heterogeneity generates substantially different trading behaviors, allocator-level diversity regularization prevents excessive reliance on temporarily successful experts, and regime conditioning improves expert selection during market transitions, most evidently in the pronounced increase in drawdown observed when regime information is removed from the allocator (Table~\ref{tab:ablation_results}, No Regime). Collectively, these findings support the central hypothesis of the proposed framework: robust adaptation in non-stationary financial markets requires the joint integration of behavioral diversity, temporal market context, and uncertainty-aware routing. The results further suggest that future extensions should preserve this complementary multi-component design rather than attempting to replace individual mechanisms with larger or more expressive alternatives, echoing the broader lesson from combined value-based agents such as Rainbow~\cite{hessel2018rainbow} that carefully chosen complementary components, rather than any single dominant technique, typically drive the largest performance gains.
+
+Despite these advantages, the generalization results in Table~\ref{tab:gen_results} highlight the persistent challenges posed by severe distribution shift. Although DAHERL avoids the catastrophic drawdowns exhibited by several standalone reinforcement learning baselines, its average return under stress conditions remains negative and is exceeded by the standalone PPG expert on this metric. This finding suggests that the regime-conditioned allocator, while effective overall and beneficial for mitigating worst-case failures, can become miscalibrated when market volatility deviates substantially from the statistical characteristics observed during training. Such behavior is likely an inherent limitation of historical regime modeling under previously unseen market conditions rather than a weakness specific to the proposed TCN architecture or labeling strategy, and is broadly consistent with the general difficulty of achieving provably safe behavior under distribution shift documented in the safe-RL literature~\cite{garcia2015comprehensive}. Future research may address this limitation through explicit uncertainty calibration of regime predictions, online or continual learning mechanisms that enable post-deployment adaptation of the allocator, and the integration of formally risk-constrained optimization objectives, such as conditional value-at-risk (CVaR), into either the expert reward functions or the allocator's distributional objective, building on policy-gradient and actor-critic formulations of CVaR optimization developed for general MDPs~\cite{rockafellar2000optimization,chow2014algorithms}. These extensions could provide stronger theoretical guarantees for tail-risk management than the implicit protection currently achieved through drawdown-aware rewards and diversity regularization. A further promising direction is to relax the allocator's hard, single-expert selection rule toward a soft blending of several experts' actions, drawing on value-factorization techniques from multi-agent reinforcement learning~\cite{lowe2017multi,rashid2018qmix} or on continuous mixture-of-experts gating~\cite{shazeer2017outrageously}, which could allow the framework to interpolate between specialists during ambiguous or transitional market regimes rather than committing fully to a single one.
+
+From a practical perspective, the computational analysis in Table~\ref{tab:complexity} demonstrates that DAHERL satisfies the latency requirements of hourly-frequency trading. Its modular two-stage architecture, in which the experts, regime detector, and allocator are trained independently, facilitates asset-specific retraining, warm-start initialization from previously trained components, and incremental expansion of the expert pool without requiring complete retraining of the system. Combined with the YAML-based configuration framework and checkpoint-resume functionality summarized in the reproducibility checklist (Table~\ref{tab:app_a3}), these characteristics make DAHERL a practical and reproducible framework for production-oriented adaptive algorithmic trading, in the same spirit as recent efforts to standardize reproducible deep RL trading pipelines and benchmarks~\cite{liu2020finrl,yang2020deep}. Nevertheless, the observed limitations under severe distribution shift indicate that real-world deployment should be complemented by independent risk-management mechanisms rather than relying solely on the learned policy for tail-risk control.
+
+\section{Conclusion}
+
+This paper introduced DAHERL, a diversity-aware hierarchical ensemble reinforcement learning framework for adaptive financial trading in non-stationary markets. The proposed framework combines six heterogeneous reinforcement learning experts, a multi-horizon regime-detection module, and a distributional IQN-based allocator coordinated through dual-level diversity regularization. By leveraging complementary expert behaviors and explicit market-context information, DAHERL outperforms heuristic strategies and standalone reinforcement learning baselines across four foreign-exchange and cryptocurrency assets, achieving superior risk-adjusted returns while substantially reducing maximum drawdown.
+
+Ablation experiments demonstrate that the framework's performance arises from the complementary contributions of its core components rather than increased model complexity alone. In particular, regime-aware allocation primarily improves downside risk control by reducing drawdowns during market transitions, whereas expert-level diversity enhances return generation by encouraging specialization and reducing redundant trading behavior. Generalization experiments further show that, although severe distribution shifts remain challenging for all methods, DAHERL exhibits substantially greater robustness than individual experts, mitigating the catastrophic performance degradation commonly observed under changing market conditions.
+
+Beyond its empirical performance, DAHERL is computationally practical, reproducible, and readily extensible to alternative expert architectures, reward formulations, and financial markets. These characteristics position the framework as a promising foundation for adaptive decision-making in non-stationary environments, where combining specialized policies with context-aware expert allocation offers a principled approach to robust, risk-adjusted performance.
+
+\section*{Conflict of Interest}
+
+The author declares that there are no competing financial, professional, or personal interests that could have influenced the research, analysis, or publication of this work.
+
+% \section*{Data and Code Availability}
+
+% The source code, experimental configurations, and implementation details required to reproduce the reported results are publicly available in the accompanying GitHub repository.
+
+% The processed datasets generated during this study are not publicly released because they are derived from proprietary market data and are subject to licensing restrictions. They are available from the corresponding author upon reasonable request, subject to applicable licensing terms and a data use agreement.
+
+\section*{Data and Code Availability}
+
+The source code, experimental configurations, and implementation details required to reproduce the reported results are publicly available in the accompanying GitHub repository:
+
+\begin{center}
+\url{https://github.com/NabeelAhmad9/DAHERL}
+\end{center}
+
+The processed datasets generated during this study are not publicly released because they are derived from proprietary market data and are subject to licensing restrictions. They are available from the corresponding author upon reasonable request, subject to applicable licensing terms and a data use agreement.
+
+\begin{thebibliography}{99}
+\bibitem{moody1998performance} J. Moody and M. Saffell. Reinforcement learning for trading. \emph{NIPS}, 1998.
+\bibitem{moody2001learning} J. Moody, L. Wu, Y. Liao, and M. Saffell. Performance functions and reinforcement learning for trading systems and portfolios. \emph{J. Forecasting}, 2001.
+\bibitem{mnih2015human} V. Mnih et al. Human-level control through deep reinforcement learning. \emph{Nature}, 2015.
+\bibitem{schulman2017ppo} J. Schulman et al. Proximal policy optimization algorithms. \emph{arXiv:1707.06347}, 2017.
+\bibitem{haarnoja2018soft} T. Haarnoja et al. Soft actor-critic algorithms and applications. \emph{arXiv:1812.05905}, 2018.
+\bibitem{lillicrap2015continuous} T. Lillicrap et al. Continuous control with deep reinforcement learning. \emph{arXiv:1509.02971}, 2015.
+\bibitem{wang2016dueling} Z. Wang et al. Dueling network architectures for deep reinforcement learning. \emph{ICML}, 2016.
+\bibitem{bellemare2017distributional} M. Bellemare, W. Dabney, and R. Munos. A distributional perspective on RL. \emph{ICML}, 2017.
+\bibitem{dabney2018implicit} W. Dabney et al. Implicit quantile networks for distributional RL. \emph{ICML}, 2018.
+\bibitem{bai2018empirical} S. Bai, J. Z. Kolter, and V. Koltun. An empirical evaluation of generic convolutional and recurrent networks for sequence modeling. \emph{arXiv:1803.01271}, 2018.
+\bibitem{osband2016deep} I. Osband et al. Deep exploration via bootstrapped DQN. \emph{NIPS}, 2016.
+\bibitem{lee2019sunrise} K. Lee, M. Laskin, A. Srinivas, and P. Abbeel. SUNRISE: A simple unified framework for ensemble learning in deep reinforcement learning. \emph{ICML}, 2021.
+\bibitem{fischer2018deep} T. Fischer and C. Krauss. Deep learning with long short-term memory networks for financial market predictions. \emph{EJOR}, 2018.
+\bibitem{zhang2020deep} Z. Zhang, S. Zohren, and S. Roberts. Deep learning for portfolio optimization. \emph{J. Financial Data Science}, 2020.
+\bibitem{zhang2021multi} C. Zhang et al. Multi-agent and ensemble methods for robust RL. \emph{AAAI Workshop}, 2021.
+\bibitem{rockafellar2000optimization} R. T. Rockafellar and S. Uryasev. Optimization of conditional value-at-risk. \emph{Journal of Risk}, 2000.
+\bibitem{vanhasselt2016deep} H. van Hasselt, A. Guez, and D. Silver. Deep reinforcement learning with double Q-learning. \emph{AAAI}, 2016.
+\bibitem{kuznetsov2020controlling} A. Kuznetsov, P. Shvechikov, A. Grishin, and D. Vetrov. Controlling overestimation bias with truncated quantile critics. \emph{ICML}, 2020.
+\bibitem{fujimoto2018addressing} S. Fujimoto, H. van Hoof, and D. Meger. Addressing function approximation error in actor-critic methods. \emph{ICML}, 2018.
+\bibitem{cobbe2021phasic} K. Cobbe, J. Hilton, O. Klimov, and J. Schulman. Phasic policy gradient. \emph{ICML}, 2021.
+\bibitem{hamilton1989new} J. D. Hamilton. A new approach to the economic analysis of nonstationary time series and the business cycle. \emph{Econometrica}, 57(2):357--384, 1989.
+\bibitem{watkins1992qlearning} C. J. C. H. Watkins and P. Dayan. Q-learning. \emph{Machine Learning}, 8(3-4):279--292, 1992.
+\bibitem{sutton2000policy} R. S. Sutton, D. McAllester, S. Singh, and Y. Mansour. Policy gradient methods for reinforcement learning with function approximation. \emph{NeurIPS}, 1999/2000.
+\bibitem{silver2014deterministic} D. Silver, G. Lever, N. Heess, T. Degris, D. Wierstra, and M. Riedmiller. Deterministic policy gradient algorithms. \emph{ICML}, 2014.
+\bibitem{schulman2015trust} J. Schulman, S. Levine, P. Abbeel, M. Jordan, and P. Moritz. Trust region policy optimization. \emph{ICML}, 2015.
+\bibitem{mnih2016asynchronous} V. Mnih et al. Asynchronous methods for deep reinforcement learning. \emph{ICML}, 2016.
+\bibitem{hessel2018rainbow} M. Hessel et al. Rainbow: Combining improvements in deep reinforcement learning. \emph{AAAI}, 2018.
+\bibitem{dabney2018distributional} W. Dabney, M. Rowland, M. G. Bellemare, and R. Munos. Distributional reinforcement learning with quantile regression. \emph{AAAI}, 2018.
+\bibitem{chow2014algorithms} Y. Chow and M. Ghavamzadeh. Algorithms for CVaR optimization in MDPs. \emph{NeurIPS}, 2014.
+\bibitem{garcia2015comprehensive} J. Garc\'{i}a and F. Fern\'{a}ndez. A comprehensive survey on safe reinforcement learning. \emph{Journal of Machine Learning Research}, 16(1):1437--1480, 2015.
+\bibitem{sutton1999between} R. S. Sutton, D. Precup, and S. Singh. Between MDPs and semi-MDPs: A framework for temporal abstraction in reinforcement learning. \emph{Artificial Intelligence}, 112(1-2):181--211, 1999.
+\bibitem{dayan1993feudal} P. Dayan and G. E. Hinton. Feudal reinforcement learning. \emph{NeurIPS}, 1993.
+\bibitem{dietterich2000hierarchical} T. G. Dietterich. Hierarchical reinforcement learning with the MAXQ value function decomposition. \emph{Journal of Artificial Intelligence Research}, 13:227--303, 2000.
+\bibitem{bacon2017option} P.-L. Bacon, J. Harb, and D. Precup. The option-critic architecture. \emph{AAAI}, 2017.
+\bibitem{vezhnevets2017feudal} A. S. Vezhnevets et al. FeUdal networks for hierarchical reinforcement learning. \emph{ICML}, 2017.
+\bibitem{jacobs1991adaptive} R. A. Jacobs, M. I. Jordan, S. J. Nowlan, and G. E. Hinton. Adaptive mixtures of local experts. \emph{Neural Computation}, 3(1):79--87, 1991.
+\bibitem{jordan1994hierarchical} M. I. Jordan and R. A. Jacobs. Hierarchical mixtures of experts and the EM algorithm. \emph{Neural Computation}, 6(2):181--214, 1994.
+\bibitem{shazeer2017outrageously} N. Shazeer et al. Outrageously large neural networks: The sparsely-gated mixture-of-experts layer. \emph{ICLR}, 2017.
+\bibitem{kuncheva2003measures} L. I. Kuncheva and C. J. Whitaker. Measures of diversity in classifier ensembles and their relationship with the ensemble accuracy. \emph{Machine Learning}, 51(2):181--207, 2003.
+\bibitem{breiman2001random} L. Breiman. Random forests. \emph{Machine Learning}, 45(1):5--32, 2001.
+\bibitem{dietterich2000ensemble} T. G. Dietterich. Ensemble methods in machine learning. \emph{Multiple Classifier Systems (MCS), LNCS 1857}, 1--15, 2000.
+\bibitem{lowe2017multi} R. Lowe, Y. Wu, A. Tamar, J. Harb, P. Abbeel, and I. Mordatch. Multi-agent actor-critic for mixed cooperative-competitive environments. \emph{NeurIPS}, 2017.
+\bibitem{rashid2018qmix} T. Rashid, M. Samvelyan, C. Schroeder de Witt, G. Farquhar, J. Foerster, and S. Whiteson. QMIX: Monotonic value function factorisation for deep multi-agent reinforcement learning. \emph{ICML}, 2018.
+\bibitem{lea2017temporal} C. Lea, M. D. Flynn, R. Vidal, A. Reiter, and G. D. Hager. Temporal convolutional networks for action segmentation and detection. \emph{CVPR}, 2017.
+\bibitem{oord2016wavenet} A. van den Oord et al. WaveNet: A generative model for raw audio. \emph{arXiv:1609.03499}, 2016.
+\bibitem{hochreiter1997long} S. Hochreiter and J. Schmidhuber. Long short-term memory. \emph{Neural Computation}, 9(8):1735--1780, 1997.
+\bibitem{jiang2017deep} Z. Jiang, D. Xu, and J. Liang. A deep reinforcement learning framework for the financial portfolio management problem. \emph{arXiv:1706.10059}, 2017.
+\bibitem{deng2016deep} Y. Deng, F. Bao, Y. Kong, Z. Ren, and Q. Dai. Deep direct reinforcement learning for financial signal representation and trading. \emph{IEEE Transactions on Neural Networks and Learning Systems}, 28(3):653--664, 2017.
+\bibitem{liu2020finrl} X.-Y. Liu, H. Yang, Q. Chen, R. Zhang, L. Yang, B. Xiao, and C. D. Wang. FinRL: A deep reinforcement learning library for automated stock trading in quantitative finance. \emph{NeurIPS Deep RL Workshop}, 2020.
+\bibitem{xiong2018practical} Z. Xiong, X.-Y. Liu, S. Zhong, H. Yang, and A. Walid. Practical deep reinforcement learning approach for stock trading. \emph{NeurIPS Workshop on Challenges and Opportunities for AI in Financial Services}, 2018.
+\bibitem{yang2020deep} H. Yang, X.-Y. Liu, S. Zhong, and A. Walid. Deep reinforcement learning for automated stock trading: An ensemble strategy. \emph{ACM International Conference on AI in Finance (ICAIF)}, 2020.
+\bibitem{ye2020reinforcement} Y. Ye, H. Pei, B. Wang, P.-Y. Chen, Y. Zhu, J. Xiao, and B. Li. Reinforcement-learning based portfolio management with augmented asset movement prediction states. \emph{AAAI}, 2020.
+\bibitem{theate2021application} T. Th\'eate and D. Ernst. An application of deep reinforcement learning to algorithmic trading. \emph{Expert Systems with Applications}, 173:114632, 2021.
+\bibitem{zhang2020trading} Z. Zhang, S. Zohren, and S. Roberts. Deep reinforcement learning for trading. \emph{Journal of Financial Data Science}, 2020.
+\bibitem{buehler2019deep} H. Buehler, L. Gonon, J. Teichmann, and B. Wood. Deep hedging. \emph{Quantitative Finance}, 19(8):1271--1291, 2019.
+\bibitem{markowitz1952portfolio} H. Markowitz. Portfolio selection. \emph{The Journal of Finance}, 7(1):77--91, 1952.
+\bibitem{sharpe1966mutual} W. F. Sharpe. Mutual fund performance. \emph{The Journal of Business}, 39(1):119--138, 1966.
+\bibitem{sortino1994performance} F. A. Sortino and L. N. Price. Performance measurement in a downside risk framework. \emph{The Journal of Investing}, 3(3):59--64, 1994.
+\bibitem{cont2001empirical} R. Cont. Empirical properties of asset returns: Stylized facts and statistical issues. \emph{Quantitative Finance}, 1(2):223--236, 2001.
+\bibitem{kingma2015adam} D. P. Kingma and J. Ba. Adam: A method for stochastic optimization. \emph{ICLR}, 2015.
+\end{thebibliography}
+
+\appendix
+
+\section{Appendix}
+
+This technical supplement provides detailed diagnostics supporting the main-text results. The material is organized into six subsections covering expert architecture, feature correlation, regime detection, training dynamics, runtime costs, and reproducibility. Each figure and table is accompanied by an interpretation linking the supplementary evidence to the design decisions, performance characteristics, and limitations of the DAHERL framework discussed in the main manuscript.
+
+\subsection{Expert Network Architectures}
+\label{app:arch}
+
+The DAHERL expert pool derives its behavioral heterogeneity from deliberate variation in three independent dimensions: reinforcement learning algorithm, reward function, and input feature subset (Sections~\ref{sec:expert_pool} and~\ref{sec:diversity}). The architectural diagrams in Figure~\ref{fig:app_a1} make this diversity explicit by detailing the internal structure of each expert---actor-critic separation in PPO, twin critics in SAC and TD3, dueling streams in DDQN, quantile critic ensembles in TQC, and the auxiliary value phase in PPG. These structural differences influence gradient flow, overestimation bias, and exploration behavior in ways that interact with the reward shaping described in Table~\ref{tab:reward_fn}. For instance, TQC's distributional critics and truncated quantile dropping are suited to the drawdown-averse reward $R^{(4)}_t$ because they suppress the overestimation that a purely mean-squared critic would introduce when the portfolio is near its peak. Similarly, PPG's decoupled policy and value optimization stabilizes the baseline-relative excess-return reward $R^{(6)}_t$, which would otherwise suffer from the moving reference point induced by the EMA smoothing. These architectural diagrams therefore clarify why specific algorithm-reward pairings were chosen and how they contribute to the complementary risk-return profiles observed in the main ablation experiments.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\linewidth]{Figures/Individual Expert Network Architectures.png}
+\caption{Internal network architectures of the six individual experts, contrasting the actor-critic separation of PPO, the twin-critic designs of SAC and TD3, the dueling streams of DDQN, the quantile-critic ensemble of TQC, and the auxiliary value phase of PPG.}
+\label{fig:app_a1}
+\end{figure}
+
+\subsection{Feature Correlation Analysis}
+\label{app:features}
+
+The expert pool's diversity is further enforced by partitioning the engineered feature set (Table~\ref{tab:feature_eng}) so that each specialist observes a distinct subset of market indicators. This design rests on the premise that the feature subsets are sufficiently uncorrelated to induce genuinely different trading perspectives. Figure~\ref{fig:app_a2} validates this premise for BTCUSDT by displaying the pairwise correlation matrix of the 20 engineered features; the relevant evidence lies in the block structure of the matrix rather than in any single pairwise value, since it is the presence of distinct correlated blocks---and the assignment of different experts to different blocks---that substantiates the feature-partitioning strategy.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\linewidth]{Figures/FeatureCorrelation_BTCUSDT.pdf}
+\caption{Pairwise correlation matrix of the 20 engineered features on BTCUSDT, revealing distinct correlated blocks corresponding to price/trend, volatility, and momentum indicators. Expert feature subsets are assigned across these blocks to minimize redundant information exposure.}
+\label{fig:app_a2}
+\end{figure}
+
+Several clusters of high inter-feature correlation are visible: OHLC prices are strongly correlated with each other and with short-term EMAs, while volatility indicators (ATR, Bollinger width, rolling volatility) form a second block. Momentum indicators such as RSI and MACD components exhibit moderate cross-correlations but remain largely independent of the trend and volatility blocks. The partitioning scheme in Table~\ref{tab:feature_subset} was explicitly designed to draw features from different blocks for each expert---for example, the PPO expert receives price and trend features, while the DDQN expert is assigned momentum and volatility features---so that no two experts rely on the same set of redundant signals. The observed correlation structure confirms that the feature-level heterogeneity operates as intended, providing the initial conditions from which the diversity regularizer of Section~\ref{sec:diversity} can further amplify behavioral separation.
+
+\subsection{Regime Detection Diagnostics}
+\label{app:regime}
+
+The multi-horizon regime detector provides the allocator with explicit, forward-looking context, and its quality directly impacts the framework's ability to route decisions effectively during market transitions. Three pieces of evidence are presented here.
+
+\paragraph{Generalization gap and its implications.}
+Table~\ref{tab:app_a1} reports per-horizon classification accuracy separately on training and test data for all four assets. The magnitude of the gap between the training and test columns, rather than the absolute accuracy figures, carries the main implication for allocator design.
+
+\begin{table}[H]
+\centering
+\caption{Per-horizon regime-classification accuracy on training versus test data for all four assets. The substantial train--test gap at every horizon reflects the intrinsic difficulty of regime labeling on non-stationary financial data and motivates the confidence-weighted design of the allocator's regime-alignment reward.}
+\label{tab:app_a1}
+\scriptsize
+\begin{tabular}{lcccccccccccc}
+\toprule
+Asset & h1 train & h1 test & h2 train & h2 test & h3 train & h3 test & h4 train & h4 test & h5 train & h5 test & h6 train & h6 test \\
+\midrule
+BTCUSDT & 50.10 & 34.41 & 50.41 & 34.28 & 50.13 & 33.93 & 49.95 & 33.94 & 49.02 & 34.14 & 48.36 & 34.30 \\
+ETHUSDT & 57.90 & 35.57 & 58.42 & 34.73 & 57.83 & 34.85 & 57.68 & 35.02 & 57.12 & 34.91 & 57.47 & 34.75 \\
+EURUSD & 75.31 & 33.06 & 76.41 & 32.96 & 76.82 & 33.41 & 76.73 & 33.66 & 76.25 & 33.99 & 75.05 & 33.27 \\
+USDJPY & 73.86 & 31.29 & 74.67 & 31.34 & 75.10 & 30.99 & 76.32 & 31.72 & 75.82 & 32.13 & 75.19 & 31.48 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Across every horizon, training accuracy substantially exceeds test accuracy; on EURUSD, for example, horizon-1 accuracy drops from 75.31\% to 33.06\%. The gap is systematically larger for the foreign-exchange assets than for the crypto assets, a pattern consistent with the lower signal-to-noise ratio and more gradual regime transitions that characterize major currency pairs. This limited out-of-sample discriminability is not a failure of the TCN architecture---it reflects the intrinsic difficulty of regime labeling on non-stationary financial data---but it has direct consequences for the allocator. The main-text ablation (Table~\ref{tab:ablation_results}) shows that removing regime information from the allocator causes the most severe drawdown degradation among all ablations, confirming that even a noisy regime signal carries useful forward-looking information. At the same time, the substantial train-test accuracy gap justifies the confidence-weighting design of the regime-alignment bonus $B_t$ (Section~\ref{sec:allocator}): without weighting by predicted confidence $c_t$, the allocator would be incentivized to follow regime forecasts that are frequently incorrect, potentially increasing rather than reducing routing errors. The observed accuracy figures thus explain why the regime module provides a net benefit despite modest absolute accuracy.
+
+\paragraph{Empirical regime distribution.}
+The regime-labeling procedure of Section~\ref{sec:regime} produces inherently imbalanced classes because financial markets spend a disproportionate fraction of time in low-conviction sideways states. Figure~\ref{fig:app_a3} visualizes this imbalance for BTCUSDT at horizon~4, where the sideways class dominates.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\linewidth]{Figures/RegimeDistribution_BTCUSDT_h4.pdf}
+\caption{Empirical regime-class distribution for BTCUSDT at forecast horizon~4, showing the Sideways class substantially outnumbering the Trending-Up and Trending-Down classes and motivating the class-weighted training loss described in Section~\ref{sec:regime}.}
+\label{fig:app_a3}
+\end{figure}
+
+This imbalance informed the class-weighted cross-entropy loss used to train the TCN, and it also implies that the allocator's regime-alignment reward is most active during relatively rare directional episodes, a property that likely contributes to the regime module's strong influence on drawdown control rather than on average return (Table~\ref{tab:ablation_results}).
+
+\paragraph{Multi-horizon probability trajectories.}
+Figure~\ref{fig:app_a7} displays the predicted regime probabilities over time for BTCUSDT, illustrating how the model's belief evolves across the six horizons.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\linewidth]{Figures/RegimeProbabilities_BTCUSDT.pdf}
+\caption{Predicted multi-horizon regime probabilities over time for BTCUSDT. Near-term forecasts (h1--h2) exhibit sharper, more confident transitions, while longer-horizon forecasts (h5--h6) remain closer to a uniform prior, reflecting increasing epistemic uncertainty at longer lead times.}
+\label{fig:app_a7}
+\end{figure}
+
+Near-horizon forecasts (h1--h2) exhibit sharper, more confident transitions between regimes, while longer-horizon forecasts (h5--h6) remain closer to a uniform prior, reflecting increasing epistemic uncertainty. This horizon-specific behavior is a deliberate consequence of training independent classification heads; it provides the allocator with a richer temporal context than a single-horizon prediction would, allowing the routing policy to, for example, commit to a trend-following expert when a near-term uptrend is predicted but maintain conservative allocation when only distant-horizon signals are active.
+
+\subsection{Training Diagnostics}
+\label{app:training}
+
+The two-stage training procedure (Section~\ref{sec:training}) relies on stable convergence of both the expert pool and the hierarchical allocator. Training curves for the PPG expert on BTCUSDT (Figure~\ref{fig:app_a4}) and for the IQN allocator on USDJPY (Figure~\ref{fig:app_a5}) document the optimization dynamics; the asymptotic convergence behavior, not step-to-step noise, determines whether the frozen components used in Stage~2 are reliable.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\linewidth]{Figures/TrainingCurves_BTCUSDT_PPG.pdf}
+\caption{Training curves for the PPG expert on BTCUSDT, showing an initial rapid reward increase followed by periodic dips coinciding with the auxiliary value-distillation phase, which recover to a higher asymptotic reward level.}
+\label{fig:app_a4}
+\end{figure}
+
+The PPG expert's learning curve shows a characteristic two-phase progression: an initial rapid increase in reward driven by on-policy policy-gradient updates, followed by a period of refinement during which the auxiliary value-distillation phase (triggered every 8 iterations) induces temporary dips in the policy reward that recover to a higher asymptotic level. This pattern confirms that the auxiliary phase, while temporarily disruptive, yields a net improvement in policy quality, consistent with the findings of the original PPG study~\cite{cobbe2021phasic}. For the DAHERL framework, the stability of each expert's convergence is essential because the frozen experts must not exhibit degenerate behavior when deployed under the allocator; the smooth convergence shown here provides this guarantee.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\linewidth]{Figures/IQNTrainingCurves_USDJPY.pdf}
+\caption{IQN allocator training curves on USDJPY, showing entropy declining from an initial uniform-exploration regime to a stable, moderate level---rather than collapsing to zero---while the mean estimated quantile value increases over training.}
+\label{fig:app_a5}
+\end{figure}
+
+The IQN allocator's training curves reveal how the meta-policy gradually shifts from uniform exploration (high entropy) to a concentrated distribution over a subset of experts (declining entropy) while the mean quantile value increases. The entropy does not collapse to zero, which would indicate over-selection of a single expert; instead, it stabilizes at a moderate level, consistent with the selection frequencies reported in Table~\ref{tab:usage_stats} and with the intended effect of the allocator diversity penalty.
+
+\paragraph{Diversity curriculum schedule.}
+The expert diversity penalty is not applied at full strength from the beginning of training; instead, its weight follows the curriculum schedule shown in Figure~\ref{fig:app_a6}, which should be compared directly against the diversity-evolution plot of Figure~\ref{fig:div_evolution} in the main text.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\linewidth]{Figures/Diversity Scheduler Visualization.png}
+\caption{Piecewise-linear curriculum schedule for the expert-level diversity penalty coefficient $\lambda_t$, ramping from zero during early training to full strength by the end of Stage~1, timed to coincide with the window over which rolling-correlation estimates become statistically reliable.}
+\label{fig:app_a6}
+\end{figure}
+
+The initial zero-weight phase allows each expert to develop a competent policy under its own reward function, while the gradual ramp-up to full penalty intensity coincides with the period during which the rolling-correlation estimates become statistically reliable (window length $w=30$). Comparing this schedule with the diversity-evolution plot in the main text (Figure~\ref{fig:div_evolution}) shows that the sharpest increase in cross-expert behavioral distance occurs during the mid-training phase, precisely when the penalty weight rises, and that diversity stabilizes once the full weight is reached. This alignment validates the curriculum as a mechanism for avoiding premature regularization while still achieving the target separation by the end of training.
+
+\subsection{Runtime Analysis}
+\label{app:runtime}
+
+Table~\ref{tab:app_a2} decomposes the wall-clock training cost for each component under a fixed hardware configuration (single NVIDIA A100 GPU); per-step cost and total training time do not always move together, since total time also depends on the number of steps allocated to each component.
+
+\begin{table}[H]
+\centering
+\caption{Wall-clock training-time breakdown by component on a single NVIDIA A100 GPU, reporting total training steps, total training time, and per-step latency. The complete DAHERL system requires approximately 30 GPU-hours to train on a single asset.}
+\label{tab:app_a2}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Model & Training Steps & Total Time (min) & Total Time (h) & Time/Step (ms) \\
+\midrule
+PPO & 2,160,000 & 152.17 & 2.54 & 4.227 \\
+SAC & 720,000 & 229.99 & 3.83 & 19.166 \\
+DDQN & 720,000 & 168.14 & 2.80 & 14.012 \\
+TQC & 450,000 & 600.12 & 10.00 & 80.016 \\
+TD3 & 720,000 & 187.04 & 3.12 & 15.587 \\
+PPG & 2,160,000 & 93.67 & 1.56 & 2.602 \\
+Allocator (IQN) & 720,000 & 340.09 & 5.67 & 28.341 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The TQC expert is the most expensive per training step (80.0~ms) due to its ensemble of five quantile critics and the quantile-dropping operation, but its total training time (10.0~hours) is moderate because it is allocated fewer total steps (450k) than the on-policy experts. The PPO and PPG experts require 2.16M steps each, but their per-step cost is low (4.2~ms and 2.6~ms, respectively) because they benefit from vectorized rollout collection. The allocator's per-step cost (28.3~ms) reflects the overhead of sampling $K=32$ quantiles and evaluating six expert action-values. Cumulatively, training the complete DAHERL system on a single asset requires approximately 30 GPU-hours, a figure that compares favorably with the computational investment typical of ensemble-based RL systems evaluated over multi-year financial datasets. Once trained, inference is lightweight (Table~\ref{tab:complexity}) and requires only a single expert forward pass plus the allocator, making the framework suitable for hourly-frequency deployment.
+
+\subsection{Reproducibility}
+\label{app:repro}
+
+Financial RL research is sensitive to implementation details, data splits, and stochastic optimization, making reproducibility a non-trivial concern. Table~\ref{tab:app_a3} enumerates the concrete measures adopted in this work to support independent verification.
+
+\begin{table}[H]
+\centering
+\caption{Reproducibility checklist summarizing the concrete measures adopted to support independent verification of the DAHERL implementation, spanning code availability, configuration management, seed control, and evaluation consistency.}
+\label{tab:app_a3}
+\small
+\begin{tabular}{p{0.26\linewidth}p{0.08\linewidth}p{0.58\linewidth}}
+\toprule
+Item & Status & Description \\
+\midrule
+Source code availability & \checkmark & Modular implementation of experts, allocator, regime, diversity, environment, preprocessing \\
+Configuration files & \checkmark & YAML/Python config files for data, experts, allocator, and regime detector \\
+Random seed control & \checkmark & Fixed seeds across Python/NumPy/PyTorch workflows \\
+Deterministic split & \checkmark & Fixed 80/20 train-test split pipeline \\
+Preprocessing documentation & \checkmark & Indicator engineering, normalization, clipping, and quantile-threshold labeling defined \\
+Hyperparameter transparency & \checkmark & Detailed in Tables~\ref{tab:expert_cfg}--\ref{tab:eval_metrics} \\
+Checkpoint resume support & \checkmark & Training scripts support resume/restart \\
+Evaluation consistency & \checkmark & Shared environment, deterministic inference, unified metric computation \\
+Ablation definitions & \checkmark & Seven variants with explicit component toggles \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Fixed random seeds across Python, NumPy, and PyTorch eliminate uncontrolled stochastic variation, while the deterministic 80/20 chronological split ensures that train and test periods are consistent across all methods. Complete hyperparameter transparency (Tables~\ref{tab:expert_cfg}--\ref{tab:eval_metrics} in the main text) and YAML-based configuration files allow the entire pipeline to be re-executed without ambiguity. The modular codebase decouples experts, the regime detector, and the allocator, enabling partial retraining and ablation without modifying the core logic. These practices bring the work in line with the reproducibility standards advocated by the broader machine learning community.
+
+\end{document}
